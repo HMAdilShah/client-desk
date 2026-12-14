@@ -102,12 +102,9 @@ function enumValue<T extends string>(parsed: string | null, label: string): T {
 }
 
 function seesLead(actor: SessionUser | undefined, lead: { assigneeId: string | null; shares: { userId: string }[] }) {
-  if (!actor || actor.role === "ADMIN" || actor.duty === "ALL") return true;
-  if (actor.duty === "DELIVERY") return false;
-  if (actor.duty === "OUTREACH") {
-    return lead.assigneeId === actor.id || lead.shares.some((share) => share.userId === actor.id);
-  }
-  return true;
+  if (!actor || actor.role === "ADMIN") return true;
+  if (actor.duty !== "OUTREACH") return false;
+  return lead.assigneeId === actor.id || lead.shares.some((share) => share.userId === actor.id);
 }
 
 function outreachWhere(actor: SessionUser): Prisma.LeadWhereInput {
@@ -115,7 +112,9 @@ function outreachWhere(actor: SessionUser): Prisma.LeadWhereInput {
 }
 
 export async function listLeads(actor?: SessionUser): Promise<LeadJSON[]> {
-  if (actor?.duty === "DELIVERY") throw new HttpError(403, "Leads are for the marketing manager");
+  if (actor && actor.role !== "ADMIN" && actor.duty !== "OUTREACH") {
+    throw new HttpError(403, "Leads are for the marketing manager");
+  }
   const leads = await prisma.lead.findMany({
     where: actor?.duty === "OUTREACH" ? outreachWhere(actor) : undefined,
     orderBy: { dateAdded: "desc" },
@@ -441,11 +440,11 @@ export async function dashboardData(actor?: SessionUser): Promise<DashboardJSON>
   const followUps: DashboardJSON["followUps"] = [];
 
   const visible =
-    actor?.duty === "OUTREACH"
-      ? leads.filter((lead) => lead.assignee?.id === actor.id || lead.shares.some((share) => share.userId === actor.id))
-      : actor?.duty === "DELIVERY"
-        ? []
-        : leads;
+    !actor || actor.role === "ADMIN"
+      ? leads
+      : actor.duty === "OUTREACH"
+        ? leads.filter((lead) => lead.assignee?.id === actor.id || lead.shares.some((share) => share.userId === actor.id))
+        : [];
 
   for (const lead of visible) {
     counts[STATUS_LABEL[lead.status]] += 1;
@@ -725,9 +724,12 @@ export async function toggleNewLeads(userId: string) {
   const person = await prisma.user.findUnique({ where: { id: userId } });
   if (!person || person.role === "CLIENT") throw new HttpError(400, "Choose a team member");
   const next = !person.receivesNewLeads;
+  if (next && person.role !== "ADMIN" && person.duty !== "OUTREACH") {
+    throw new HttpError(400, "New leads go to a marketing manager");
+  }
   await prisma.user.update({
     where: { id: userId },
-    data: { receivesNewLeads: next, duty: next ? "OUTREACH" : person.duty },
+    data: { receivesNewLeads: next },
   });
   if (next) await shareOpenLeads(userId);
   return { receivesNewLeads: next };

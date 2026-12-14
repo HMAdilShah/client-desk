@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client-api";
 import { karachiDate } from "@/lib/dates";
+import { useCurrentUser } from "./Shell";
+import { WorkReports } from "./WorkReports";
 import { Skeleton } from "./ui";
 
 type Row = {
@@ -19,6 +21,8 @@ type Row = {
 };
 
 export function ReportView() {
+  const me = useCurrentUser();
+  const leads = me.role === "ADMIN" || me.duty === "OUTREACH";
   const [month, setMonth] = useState(karachiDate().slice(0, 7));
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
@@ -34,17 +38,26 @@ export function ReportView() {
     <div data-testid="report" className="mx-auto max-w-6xl">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-4xl tracking-tight">Monthly report</h1>
-          <p className="mt-1 text-sm text-mute">Lead management for the month. New leads are counted for the marketing manager who receives them.</p>
+          <h1 className="font-display text-4xl tracking-tight">Reports</h1>
+          <p className="mt-1 text-sm text-mute">
+            {me.role === "ADMIN"
+              ? "File your own day. You also see every person's reports, attendance, and lead numbers."
+              : leads
+                ? "File the day's work and review your own lead numbers."
+                : "File what you did on each assigned project. You only see your own reports."}
+          </p>
         </div>
-        <label>
+        {leads ? <label>
           <span className="label">Month</span>
           <input className="field" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
-        </label>
+        </label> : null}
+      </div>
+      <div className="mt-5">
+        <WorkReports />
       </div>
       {error ? <p className="mt-4 text-sm text-clay">{error}</p> : null}
       {!rows && !error ? <Skeleton className="mt-6 h-48" /> : null}
-      {rows ? (
+      {leads && rows ? (
         <div className="card mt-5 overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="border-b border-line text-[11px] uppercase tracking-[0.14em] text-mute">

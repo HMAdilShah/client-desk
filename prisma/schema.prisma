@@ -82,6 +82,7 @@ model User {
   attendance   Attendance[]
   access       ProjectAccess[]
   requests     ProjectRequest[]
+  workReports  WorkReport[]
 }
 
 model Project {
@@ -94,6 +95,7 @@ model Project {
   updatedAt   DateTime       @updatedAt
   access      ProjectAccess[]
   requests    ProjectRequest[]
+  workReports WorkReport[]
 }
 
 model ProjectAccess {
@@ -126,6 +128,31 @@ model RequestLink {
   url       String
   label     String         @default("")
   request   ProjectRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model WorkReport {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  workDate  DateTime @db.Date
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, workDate])
+  @@index([workDate])
+}
+
+model WorkOrder {
+  id           String   @id @default(cuid())
+  title        String
+  detail       String   @default("")
+  assigneeName String   @default("")
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+  decidedAt    DateTime?
 }
 
 model Attendance {

@@ -112,7 +112,7 @@ export function TeamView() {
                 <p className="text-sm text-mute">{person.email}</p>
               </div>
               <div className="flex items-center gap-2">
-                {person.role !== "CLIENT" ? (
+                {person.role === "ADMIN" || person.duty === "OUTREACH" || person.receivesNewLeads ? (
                   <button
                     type="button"
                     className="btn btn-ghost px-3 py-1.5 text-xs"

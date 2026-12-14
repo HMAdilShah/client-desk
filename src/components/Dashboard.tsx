@@ -8,6 +8,7 @@ import { PIPELINE, STATUS_LABEL, statusTone } from "@/lib/labels";
 import type { DashboardJSON } from "@/lib/types";
 import { useCurrentUser } from "./Shell";
 import { AttendanceStrip } from "./AttendanceView";
+import { Approvals } from "./Approvals";
 import { DueChip, PriorityPill, Skeleton, Toast } from "./ui";
 
 export function Dashboard() {
@@ -61,6 +62,7 @@ export function Dashboard() {
     );
   }
 
+  const leadsDesk = me.role === "ADMIN" || me.duty === "OUTREACH";
   const stages = PIPELINE.map((key) => STATUS_LABEL[key]);
   const max = Math.max(...stages.map((stage) => data.counts[stage] || 0), 1);
   const closed = (data.counts.Won || 0) + (data.counts.Lost || 0) + (data.counts["No response"] || 0) + (data.counts["Not a fit"] || 0);
@@ -81,7 +83,14 @@ export function Dashboard() {
         </p>
       </header>
       <AttendanceStrip />
+      {me.role === "ADMIN" ? <Approvals /> : null}
+      {!leadsDesk ? (
+        <p className="mt-4 text-sm text-mute">
+          Leads stay with the marketing manager. File today's work on Report, against each project assigned to you.
+        </p>
+      ) : null}
 
+      {leadsDesk ? <>
       <section data-testid="followups" className="card overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
           <div>
@@ -170,6 +179,7 @@ export function Dashboard() {
           ))}
         </div>
       </section>
+      </> : null}
       <Toast message={toast} />
       <p className="sr-only">{formatDateOnly(data.today)}</p>
     </div>

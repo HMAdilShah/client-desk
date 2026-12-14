@@ -35,15 +35,16 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
   const router = useRouter();
   const allowed = links.filter((link) => {
     if (link.admin && user.role !== "ADMIN") return false;
-    if (user.role === "ADMIN" || user.duty === "ALL") return true;
+    if (user.role === "ADMIN") return true;
+    if (link.href === "/leads") return user.duty === "OUTREACH";
     if (user.duty === "OUTREACH") return ["/", "/leads", "/projects", "/attendance", "/report"].includes(link.href);
     return ["/", "/projects", "/attendance", "/report"].includes(link.href);
   });
   const items = allowed;
   useEffect(() => {
     const ok = items.some((link) => (link.href === "/" ? pathname === "/" : pathname.startsWith(link.href)));
-    if (!ok) router.replace(user.duty === "DELIVERY" ? "/projects" : "/leads");
-  }, [pathname, user.duty, items, router]);
+    if (!ok) router.replace(user.role === "ADMIN" || user.duty === "OUTREACH" ? "/leads" : "/projects");
+  }, [pathname, user.duty, user.role, items, router]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });

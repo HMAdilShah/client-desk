@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client-api";
 import { formatStamp } from "@/lib/dates";
 import { useCurrentUser } from "./Shell";
+import { WorkReports } from "./WorkReports";
 import { Skeleton } from "./ui";
 
 type LinkJSON = { id: string; url: string; label: string };
@@ -145,6 +146,7 @@ export function ProjectsView() {
                 </select>
               ) : null}
             </div>
+            {me.role !== "CLIENT" ? <div className="mt-6"><WorkReports projectId={current.id} /></div> : null}
             <h3 className="mt-6 font-display text-2xl">From the client</h3>
             <ul className="mt-3 space-y-4">
               {current.requests.length === 0 ? <li className="text-sm text-mute">Nothing sent yet.</li> : null}
