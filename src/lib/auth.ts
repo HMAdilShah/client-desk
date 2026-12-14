@@ -78,6 +78,7 @@ export type SessionUser = {
   email: string;
   name: string;
   role: "ADMIN" | "MEMBER" | "CLIENT";
+  duty: "ALL" | "OUTREACH" | "DELIVERY";
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -98,6 +99,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     email: session.user.email,
     name: session.user.name,
     role: session.user.role,
+    duty: session.user.duty,
   };
 }
 

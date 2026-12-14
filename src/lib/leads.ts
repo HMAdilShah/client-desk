@@ -100,8 +100,10 @@ function enumValue<T extends string>(parsed: string | null, label: string): T {
   return parsed as T;
 }
 
-export async function listLeads(): Promise<LeadJSON[]> {
+export async function listLeads(actor?: SessionUser): Promise<LeadJSON[]> {
+  if (actor?.duty === "DELIVERY") throw new HttpError(403, "Leads are for the marketing manager");
   const leads = await prisma.lead.findMany({
+    where: actor?.duty === "OUTREACH" ? { assigneeId: actor.id } : undefined,
     orderBy: { dateAdded: "desc" },
     include: leadInclude,
   });
@@ -402,7 +404,7 @@ export async function quickAction(
   return reload(id);
 }
 
-export async function dashboardData(actor?: { id: string; role: "ADMIN" | "MEMBER" | "CLIENT" }): Promise<DashboardJSON> {
+export async function dashboardData(actor?: SessionUser): Promise<DashboardJSON> {
   const today = karachiDate();
   const weekStart = karachiWeekStart();
   const [leads, users, activities] = await Promise.all([
@@ -424,7 +426,12 @@ export async function dashboardData(actor?: { id: string; role: "ADMIN" | "MEMBE
   let replies = 0;
   const followUps: DashboardJSON["followUps"] = [];
 
-  const visible = actor?.role === "MEMBER" ? leads.filter((lead) => lead.assignee?.id === actor.id) : leads;
+  const visible =
+    actor?.duty === "OUTREACH"
+      ? leads.filter((lead) => lead.assignee?.id === actor.id)
+      : actor?.duty === "DELIVERY"
+        ? []
+        : leads;
 
   for (const lead of visible) {
     counts[STATUS_LABEL[lead.status]] += 1;
@@ -606,6 +613,7 @@ export async function listPeople(): Promise<PersonJSON[]> {
     name: user.name,
     email: user.email,
     role: user.role,
+    duty: user.duty,
     receivesNewLeads: user.receivesNewLeads,
     createdAt: user.createdAt.toISOString(),
   }));
@@ -616,6 +624,7 @@ export async function createMember(input: {
   email: string;
   password: string;
   role?: "ADMIN" | "MEMBER" | "CLIENT";
+  duty?: "ALL" | "OUTREACH" | "DELIVERY";
   projectIds?: string[];
 }): Promise<PersonJSON> {
   const email = input.email.trim().toLowerCase();
@@ -636,19 +645,35 @@ export async function createMember(input: {
       email,
       passwordHash: await hashPassword(input.password),
       role,
+      duty: role === "ADMIN" ? "ALL" : role === "CLIENT" ? "ALL" : input.duty || "DELIVERY",
+      receivesNewLeads: role === "MEMBER" && input.duty === "OUTREACH",
       access: projectIds.length ? { create: projectIds.map((projectId) => ({ projectId })) } : undefined,
     },
   });
-  return { id: user.id, name: user.name, email: user.email, role: user.role, receivesNewLeads: user.receivesNewLeads, createdAt: user.createdAt.toISOString() };
+  if (user.receivesNewLeads) {
+    await prisma.user.updateMany({ where: { id: { not: user.id } }, data: { receivesNewLeads: false } });
+    await prisma.lead.updateMany({ where: { assigneeId: null }, data: { assigneeId: user.id } });
+  }
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    duty: user.duty,
+    receivesNewLeads: user.receivesNewLeads,
+    createdAt: user.createdAt.toISOString(),
+  };
 }
 
 export async function setNewLeadOwner(userId: string) {
   const person = await prisma.user.findUnique({ where: { id: userId } });
   if (!person || person.role === "CLIENT") throw new HttpError(400, "Choose a team member");
-  await prisma.$transaction([
+  const moved = await prisma.$transaction([
     prisma.user.updateMany({ data: { receivesNewLeads: false } }),
-    prisma.user.update({ where: { id: userId }, data: { receivesNewLeads: true } }),
+    prisma.user.update({ where: { id: userId }, data: { receivesNewLeads: true, duty: "OUTREACH" } }),
+    prisma.lead.updateMany({ where: { assigneeId: null }, data: { assigneeId: userId } }),
   ]);
+  return moved[2].count;
 }
 
 export async function deleteMember(actor: SessionUser, id: string): Promise<void> {

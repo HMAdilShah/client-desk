@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireTeam, requireUser } from "@/lib/auth";
+import { HttpError, requireTeam, requireUser } from "@/lib/auth";
 import { createProject, listProjects } from "@/lib/projects";
 import { bad, fail } from "@/lib/route";
 
@@ -15,6 +15,7 @@ const schema = z.object({
 export async function GET() {
   try {
     const user = await requireUser();
+    if (user.duty === "OUTREACH") throw new HttpError(403, "Projects are for developers");
     return NextResponse.json({ projects: await listProjects(user) });
   } catch (error) {
     return fail(error);

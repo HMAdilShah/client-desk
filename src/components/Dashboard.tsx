@@ -73,7 +73,11 @@ export function Dashboard() {
         <p className="text-sm text-mute">{data.dateLabel}</p>
         <h1 className="font-display text-4xl tracking-tight">{data.greeting}</h1>
         <p className="mt-1 text-sm text-mute">
-          {me.role === "MEMBER" ? "Your assigned leads. Times are in Pakistan." : "Times are in Pakistan. Follow-ups come first."}
+          {me.duty === "OUTREACH"
+            ? "These are the leads assigned to you for outreach."
+            : me.duty === "DELIVERY"
+              ? "Your work is on Projects. Lead outreach is with the marketing manager."
+              : "Times are in Pakistan. Follow-ups come first."}
         </p>
       </header>
       <AttendanceStrip />

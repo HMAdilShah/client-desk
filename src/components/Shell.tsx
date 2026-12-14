@@ -2,10 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { api } from "@/lib/client-api";
 
-export type PublicUser = { id: string; name: string; email: string; role: "ADMIN" | "MEMBER" | "CLIENT" };
+export type PublicUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: "ADMIN" | "MEMBER" | "CLIENT";
+  duty: "ALL" | "OUTREACH" | "DELIVERY";
+};
 
 const UserContext = createContext<PublicUser | null>(null);
 
@@ -27,7 +33,17 @@ const links = [
 export function Shell({ user, children }: { user: PublicUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const items = links.filter((link) => !link.admin || user.role === "ADMIN");
+  const allowed = links.filter((link) => {
+    if (link.admin && user.role !== "ADMIN") return false;
+    if (user.role === "ADMIN" || user.duty === "ALL") return true;
+    if (user.duty === "OUTREACH") return ["/","/leads","/attendance","/report"].includes(link.href);
+    return ["/","/projects","/attendance"].includes(link.href);
+  });
+  const items = allowed;
+  useEffect(() => {
+    const ok = items.some((link) => (link.href === "/" ? pathname === "/" : pathname.startsWith(link.href)));
+    if (!ok) router.replace(user.duty === "DELIVERY" ? "/projects" : "/leads");
+  }, [pathname, user.duty, items, router]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
@@ -40,7 +56,7 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
       <div className="min-h-dvh">
         <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] flex-col bg-sidebar text-[#e7e1d6] md:flex">
           <div className="px-6 pb-2 pt-7">
-            <div className="font-display text-[1.65rem] leading-none tracking-tight text-[#f6f1e7]">Zepyr Solutions</div>
+            <div className="font-display text-[1.65rem] leading-none tracking-tight text-[#f6f1e7]">Zephyr Solutions</div>
             <p className="mt-2 text-xs leading-5 text-[#aeb8b2]">CRM · team and clients</p>
           </div>
           <nav className="mt-6 flex flex-1 flex-col gap-1 px-3">
@@ -68,7 +84,7 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
 
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-paper/90 px-4 py-3 backdrop-blur md:hidden">
           <div>
-            <div className="font-display text-xl leading-none">Zepyr Solutions</div>
+            <div className="font-display text-xl leading-none">Zephyr Solutions</div>
             <p className="text-[11px] text-mute">{user.name}</p>
           </div>
           <button type="button" onClick={logout} className="text-sm font-medium text-pine">

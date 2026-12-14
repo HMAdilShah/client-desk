@@ -35,7 +35,7 @@ export function ReportView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl tracking-tight">Monthly report</h1>
-          <p className="mt-1 text-sm text-mute">Outreach handled by each person. New leads land with whoever is set to receive them.</p>
+          <p className="mt-1 text-sm text-mute">Lead management for the month. New leads are counted for the marketing manager who receives them.</p>
         </div>
         <label>
           <span className="label">Month</span>

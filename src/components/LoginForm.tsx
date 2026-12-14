@@ -30,7 +30,7 @@ export function LoginForm() {
       <section className="flex flex-col justify-between bg-sidebar px-6 py-8 text-[#f4efe4] md:px-12 md:py-12">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-[#b7c4bd]">Lahore</p>
-          <h1 className="mt-4 max-w-md font-display text-4xl leading-tight md:text-5xl">Zepyr Solutions</h1>
+          <h1 className="mt-4 max-w-md font-display text-4xl leading-tight md:text-5xl">Zephyr Solutions</h1>
           <p className="mt-4 max-w-sm text-sm leading-6 text-[#c5d0cb]">
             CRM for the team and for clients. Outreach, projects, and the work clients send in.
           </p>

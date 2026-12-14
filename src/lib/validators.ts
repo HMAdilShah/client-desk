@@ -118,6 +118,7 @@ export const memberSchema = z.object({
   email: z.string().trim().email("Enter a valid email").max(200),
   password: z.string().min(8, "Use at least 8 characters").max(200),
   role: z.enum(["ADMIN", "MEMBER", "CLIENT"]).optional(),
+  duty: z.enum(["ALL", "OUTREACH", "DELIVERY"]).optional(),
   projectIds: z.array(z.string().min(1)).max(20).optional(),
 });
 

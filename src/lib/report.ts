@@ -16,7 +16,7 @@ function monthWindow(month: string) {
 }
 
 export async function monthlyReport(actor: SessionUser, month?: string) {
-  if (actor.role === "CLIENT") return { month: karachiDate().slice(0, 7), people: [] };
+  if (actor.role === "CLIENT" || actor.duty === "DELIVERY") return { month: karachiDate().slice(0, 7), people: [] };
   const window = monthWindow(month || "");
   const [people, leads, activities] = await Promise.all([
     prisma.user.findMany({

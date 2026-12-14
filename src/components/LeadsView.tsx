@@ -29,7 +29,7 @@ export function LeadsView() {
     due: params.get("due") || "",
     added: params.get("added") || "",
     contact: params.get("contact") || "",
-    assigned: params.get("assigned") ?? (user.role === "MEMBER" ? "me" : ""),
+    assigned: params.get("assigned") ?? (user.duty === "OUTREACH" ? "me" : ""),
   });
 
   useEffect(() => {
@@ -65,7 +65,7 @@ export function LeadsView() {
         <div>
           <h1 className="font-display text-4xl tracking-tight">Leads</h1>
           <p className="mt-1 text-sm text-mute">
-            {user.role === "MEMBER" ? "Assigned to you. " : ""}
+            {user.duty === "OUTREACH" ? "Your outreach list. " : ""}
             {visible.length === leads.length ? `${leads.length} leads` : `${visible.length} of ${leads.length}`}
           </p>
         </div>

@@ -10,7 +10,13 @@ export function TeamView() {
   const me = useCurrentUser();
   const [people, setPeople] = useState<PersonJSON[] | null>(null);
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "MEMBER" as "MEMBER" | "ADMIN" });
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+    role: "MEMBER" as "MEMBER" | "ADMIN",
+    duty: "DELIVERY" as "DELIVERY" | "OUTREACH" | "ALL",
+  });
   const [clientForm, setClientForm] = useState({ name: "", email: "", password: "", projectIds: [] as string[] });
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -34,7 +40,7 @@ export function TeamView() {
     setError("");
     try {
       await api("/api/team", { method: "POST", body: JSON.stringify(form) });
-      setForm({ name: "", email: "", password: "", role: "MEMBER" });
+      setForm({ name: "", email: "", password: "", role: "MEMBER", duty: "DELIVERY" });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add them");
@@ -142,9 +148,17 @@ export function TeamView() {
         </label>
         <label className="mt-3 block">
           <span className="label">Role</span>
-          <select className="field" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as "MEMBER" | "ADMIN" })}>
-            <option value="MEMBER">Member</option>
-            <option value="ADMIN">Admin</option>
+          <select
+            className="field"
+            value={`${form.role}:${form.duty}`}
+            onChange={(event) => {
+              const [role, duty] = event.target.value.split(":") as ["MEMBER" | "ADMIN", "DELIVERY" | "OUTREACH" | "ALL"];
+              setForm({ ...form, role, duty });
+            }}
+          >
+            <option value="MEMBER:OUTREACH">Marketing manager</option>
+            <option value="MEMBER:DELIVERY">Developer</option>
+            <option value="ADMIN:ALL">Admin</option>
           </select>
         </label>
         {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}

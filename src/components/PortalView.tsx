@@ -67,7 +67,7 @@ export function PortalView({ name }: { name: string }) {
     <div data-testid="portal" className="min-h-dvh bg-paper">
       <header className="flex items-center justify-between border-b border-line px-4 py-4 md:px-8">
         <div>
-          <p className="font-display text-2xl leading-none">Zepyr Solutions</p>
+          <p className="font-display text-2xl leading-none">Zephyr Solutions</p>
           <p className="mt-1 text-xs text-mute">{name} · client portal</p>
         </div>
         <button type="button" className="text-sm font-medium text-pine" onClick={logout}>Sign out</button>
