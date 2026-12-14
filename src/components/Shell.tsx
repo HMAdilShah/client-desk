@@ -36,8 +36,8 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
   const allowed = links.filter((link) => {
     if (link.admin && user.role !== "ADMIN") return false;
     if (user.role === "ADMIN" || user.duty === "ALL") return true;
-    if (user.duty === "OUTREACH") return ["/","/leads","/attendance","/report"].includes(link.href);
-    return ["/","/projects","/attendance"].includes(link.href);
+    if (user.duty === "OUTREACH") return ["/", "/leads", "/projects", "/attendance", "/report"].includes(link.href);
+    return ["/", "/projects", "/attendance", "/report"].includes(link.href);
   });
   const items = allowed;
   useEffect(() => {

@@ -102,7 +102,7 @@ export function TeamView() {
       <section>
         <h1 className="font-display text-4xl tracking-tight">Team</h1>
         <p className="mt-2 max-w-xl text-sm leading-6 text-mute">
-          This is your admin login. Create each teammate here, then send new daily leads to the person who does outreach, such as Iqra.
+          This is your admin login. Create each teammate here. Turn on new leads for every person who should receive them. Several people can receive the same new leads.
         </p>
         <ul className="mt-5 space-y-3">
           {staff.map((person) => (
@@ -112,8 +112,7 @@ export function TeamView() {
                 <p className="text-sm text-mute">{person.email}</p>
               </div>
               <div className="flex items-center gap-2">
-                {person.receivesNewLeads ? <span className="text-xs font-semibold text-pine">New leads</span> : null}
-                {person.role !== "CLIENT" && !person.receivesNewLeads ? (
+                {person.role !== "CLIENT" ? (
                   <button
                     type="button"
                     className="btn btn-ghost px-3 py-1.5 text-xs"
@@ -127,7 +126,7 @@ export function TeamView() {
                       }
                     }}
                   >
-                    Send new leads here
+                    {person.receivesNewLeads ? "Stop new leads" : "Send new leads here"}
                   </button>
                 ) : null}
                 <label className="sr-only" htmlFor={`role-${person.id}`}>Role for {person.name}</label>

@@ -4,12 +4,12 @@ import { prisma } from "./db";
 import { isHttpUrl } from "./urls";
 
 async function projectsFor(user: SessionUser) {
-  const where = user.role === "CLIENT" ? { access: { some: { userId: user.id } } } : {};
+  const where = user.role === "ADMIN" ? {} : { access: { some: { userId: user.id } } };
   return prisma.project.findMany({
     where,
     orderBy: { updatedAt: "desc" },
     include: {
-      access: { include: { user: { select: { id: true, name: true, email: true } } } },
+      access: { include: { user: { select: { id: true, name: true, email: true, role: true } } } },
       requests: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -29,7 +29,12 @@ function toProject(project: Awaited<ReturnType<typeof projectsFor>>[number]) {
     summary: project.summary,
     status: project.status,
     createdAt: project.createdAt.toISOString(),
-    clients: project.access.map((row) => ({ id: row.user.id, name: row.user.name, email: row.user.email })),
+    clients: project.access.map((row) => ({
+      id: row.user.id,
+      name: row.user.name,
+      email: row.user.email,
+      role: row.user.role,
+    })),
     requests: project.requests.map((request) => ({
       id: request.id,
       kind: request.kind,
@@ -63,7 +68,7 @@ export async function grantProject(projectId: string, userId: string) {
     prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } }),
   ]);
   if (!project) throw new HttpError(404, "Project not found");
-  if (!person || person.role !== "CLIENT") throw new HttpError(400, "Choose a client login");
+  if (!person) throw new HttpError(400, "Choose a person");
   await prisma.projectAccess.upsert({
     where: { projectId_userId: { projectId, userId } },
     create: { projectId, userId },
@@ -73,10 +78,16 @@ export async function grantProject(projectId: string, userId: string) {
 
 async function assertProject(user: SessionUser, projectId: string) {
   const project = await prisma.project.findFirst({
-    where: user.role === "CLIENT" ? { id: projectId, access: { some: { userId: user.id } } } : { id: projectId },
+    where: user.role === "ADMIN" ? { id: projectId } : { id: projectId, access: { some: { userId: user.id } } },
     select: { id: true },
   });
   if (!project) throw new HttpError(404, "Project not found");
+}
+
+export async function setProjectStatus(user: SessionUser, projectId: string, status: "ACTIVE" | "PAUSED" | "DONE") {
+  if (user.role === "CLIENT") throw new HttpError(403, "Clients do not change project status");
+  await assertProject(user, projectId);
+  await prisma.project.update({ where: { id: projectId }, data: { status } });
 }
 
 export async function addRequest(

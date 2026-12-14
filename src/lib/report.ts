@@ -16,16 +16,17 @@ function monthWindow(month: string) {
 }
 
 export async function monthlyReport(actor: SessionUser, month?: string) {
-  if (actor.role === "CLIENT" || actor.duty === "DELIVERY") return { month: karachiDate().slice(0, 7), people: [] };
+  if (actor.role === "CLIENT") return { month: karachiDate().slice(0, 7), people: [] };
   const window = monthWindow(month || "");
+  const admin = actor.role === "ADMIN";
   const [people, leads, activities] = await Promise.all([
     prisma.user.findMany({
-      where: { role: { in: ["ADMIN", "MEMBER"] } },
+      where: admin ? { role: { in: ["ADMIN", "MEMBER"] } } : { id: actor.id },
       orderBy: { name: "asc" },
       select: { id: true, name: true, role: true, receivesNewLeads: true },
     }),
     prisma.lead.findMany({
-      select: { assigneeId: true, status: true, dateAdded: true },
+      select: { assigneeId: true, status: true, dateAdded: true, shares: { select: { userId: true } } },
     }),
     prisma.activity.findMany({
       where: { createdAt: { gte: window.start, lt: window.end }, kind: { not: "import" } },
@@ -36,7 +37,9 @@ export async function monthlyReport(actor: SessionUser, month?: string) {
   return {
     month: window.month,
     people: people.map((person) => {
-      const mine = leads.filter((lead) => lead.assigneeId === person.id);
+      const mine = leads.filter(
+        (lead) => lead.assigneeId === person.id || lead.shares.some((share) => share.userId === person.id),
+      );
       const acts = activities.filter((activity) => activity.userId === person.id);
       const bodyHas = (text: string) => acts.filter((activity) => activity.body.includes(text)).length;
       return {

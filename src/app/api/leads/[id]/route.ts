@@ -10,8 +10,8 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_req: Request, ctx: Ctx) {
   try {
-    await requireUser();
-    return NextResponse.json({ lead: await getLead((await ctx.params).id) });
+    const user = await requireUser();
+    return NextResponse.json({ lead: await getLead((await ctx.params).id, user) });
   } catch (error) {
     return fail(error);
   }

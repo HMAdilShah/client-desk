@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { HttpError, requireTeam, requireUser } from "@/lib/auth";
+import { requireAdmin, requireUser } from "@/lib/auth";
 import { createProject, listProjects } from "@/lib/projects";
 import { bad, fail } from "@/lib/route";
 
@@ -15,7 +15,6 @@ const schema = z.object({
 export async function GET() {
   try {
     const user = await requireUser();
-    if (user.duty === "OUTREACH") throw new HttpError(403, "Projects are for developers");
     return NextResponse.json({ projects: await listProjects(user) });
   } catch (error) {
     return fail(error);
@@ -24,7 +23,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    await requireTeam();
+    await requireAdmin();
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return bad(parsed.error.issues[0]?.message || "Invalid project");
     const id = await createProject(parsed.data);

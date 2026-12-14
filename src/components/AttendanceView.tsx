@@ -15,6 +15,7 @@ export type AttendanceJSON = {
   checkInAt: string | null;
   checkOutAt: string | null;
   hasVoice: boolean;
+  activities?: { at: string; kind: string; body: string }[];
 };
 
 type Board = {
@@ -153,13 +154,22 @@ export function AttendanceView() {
       />
 
       <section className="mt-4 card p-5">
-        <h2 className="font-display text-2xl">Team today</h2>
+        <h2 className="font-display text-2xl">{me.role === "ADMIN" ? "Team today" : "Your attendance"}</h2>
         <ul className="mt-4 divide-y divide-line">
           {board.team.map((person) => (
             <li key={person.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
                 <p className="font-medium">{person.name}</p>
                 <p className="text-sm text-mute">{statusLine(person)}</p>
+                {person.activities?.length ? (
+                  <ul className="mt-2 space-y-1 text-sm text-ink">
+                    {person.activities.map((activity) => (
+                      <li key={`${activity.at}-${activity.body}`}>{activity.body}</li>
+                    ))}
+                  </ul>
+                ) : me.role === "ADMIN" ? (
+                  <p className="mt-1 text-xs text-mute">No CRM activity logged today.</p>
+                ) : null}
               </div>
               {person.hasVoice && person.id && (me.role === "ADMIN" || person.userId === me.id) ? (
                 <audio controls preload="none" src={`/api/attendance/${person.id}/voice`} className="h-9 max-w-full" />

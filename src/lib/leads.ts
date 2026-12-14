@@ -32,6 +32,7 @@ import type { IngestLeadInput } from "./validators";
 
 const leadInclude = {
   assignee: { select: { id: true, name: true, email: true } },
+  shares: { select: { userId: true } },
   activities: {
     orderBy: { createdAt: "desc" as const },
     include: { user: { select: { id: true, name: true } } },
@@ -100,19 +101,32 @@ function enumValue<T extends string>(parsed: string | null, label: string): T {
   return parsed as T;
 }
 
+function seesLead(actor: SessionUser | undefined, lead: { assigneeId: string | null; shares: { userId: string }[] }) {
+  if (!actor || actor.role === "ADMIN" || actor.duty === "ALL") return true;
+  if (actor.duty === "DELIVERY") return false;
+  if (actor.duty === "OUTREACH") {
+    return lead.assigneeId === actor.id || lead.shares.some((share) => share.userId === actor.id);
+  }
+  return true;
+}
+
+function outreachWhere(actor: SessionUser): Prisma.LeadWhereInput {
+  return { OR: [{ assigneeId: actor.id }, { shares: { some: { userId: actor.id } } }] };
+}
+
 export async function listLeads(actor?: SessionUser): Promise<LeadJSON[]> {
   if (actor?.duty === "DELIVERY") throw new HttpError(403, "Leads are for the marketing manager");
   const leads = await prisma.lead.findMany({
-    where: actor?.duty === "OUTREACH" ? { assigneeId: actor.id } : undefined,
+    where: actor?.duty === "OUTREACH" ? outreachWhere(actor) : undefined,
     orderBy: { dateAdded: "desc" },
     include: leadInclude,
   });
   return leads.map(toLeadJSON);
 }
 
-export async function getLead(id: string): Promise<LeadJSON> {
+export async function getLead(id: string, actor?: SessionUser): Promise<LeadJSON> {
   const lead = await prisma.lead.findUnique({ where: { id }, include: leadInclude });
-  if (!lead) throw new HttpError(404, "Lead not found");
+  if (!lead || !seesLead(actor, lead)) throw new HttpError(404, "Lead not found");
   return toLeadJSON(lead);
 }
 
@@ -190,7 +204,7 @@ export async function createLead(actor: SessionUser, input: LeadWrite): Promise<
 
 export async function updateLead(actor: SessionUser, id: string, patch: LeadWrite): Promise<LeadJSON> {
   const current = await prisma.lead.findUnique({ where: { id }, include: leadInclude });
-  if (!current) throw new HttpError(404, "Lead not found");
+  if (!current || !seesLead(actor, current)) throw new HttpError(404, "Lead not found");
 
   if (patch.assigneeId) {
     const person = await prisma.user.findUnique({ where: { id: patch.assigneeId }, select: { id: true } });
@@ -408,7 +422,7 @@ export async function dashboardData(actor?: SessionUser): Promise<DashboardJSON>
   const today = karachiDate();
   const weekStart = karachiWeekStart();
   const [leads, users, activities] = await Promise.all([
-    prisma.lead.findMany({ include: { assignee: { select: { id: true, name: true } } } }),
+    prisma.lead.findMany({ include: { assignee: { select: { id: true, name: true } }, shares: { select: { userId: true } } } }),
     prisma.user.findMany({ where: { role: { in: ["ADMIN", "MEMBER"] } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }),
     prisma.activity.findMany({
       where: { createdAt: { gte: weekStart }, kind: { not: "import" } },
@@ -428,7 +442,7 @@ export async function dashboardData(actor?: SessionUser): Promise<DashboardJSON>
 
   const visible =
     actor?.duty === "OUTREACH"
-      ? leads.filter((lead) => lead.assignee?.id === actor.id)
+      ? leads.filter((lead) => lead.assignee?.id === actor.id || lead.shares.some((share) => share.userId === actor.id))
       : actor?.duty === "DELIVERY"
         ? []
         : leads;
@@ -510,14 +524,15 @@ export async function ingestLeads(items: IngestLeadInput[]) {
       continue;
     }
 
-    const outreachOwner = await prisma.user.findFirst({
+    const owners = await prisma.user.findMany({
       where: { receivesNewLeads: true, role: { in: ["ADMIN", "MEMBER"] } },
       select: { id: true },
     });
     const lead = await prisma.lead.create({
       data: {
         clientName: item.clientName,
-        assigneeId: outreachOwner?.id,
+        assigneeId: owners[0]?.id,
+        shares: owners.length ? { create: owners.map((owner) => ({ userId: owner.id })) } : undefined,
         company: item.company || "",
         location: item.location || "",
         platform: enumValue<Platform>(parsePlatform(item.platform), "platform"),
@@ -650,10 +665,7 @@ export async function createMember(input: {
       access: projectIds.length ? { create: projectIds.map((projectId) => ({ projectId })) } : undefined,
     },
   });
-  if (user.receivesNewLeads) {
-    await prisma.user.updateMany({ where: { id: { not: user.id } }, data: { receivesNewLeads: false } });
-    await prisma.lead.updateMany({ where: { assigneeId: null }, data: { assigneeId: user.id } });
-  }
+  if (user.receivesNewLeads) await shareOpenLeads(user.id);
   return {
     id: user.id,
     name: user.name,
@@ -691,15 +703,34 @@ export async function updateMemberRole(
   return { selfChanged: false };
 }
 
-export async function setNewLeadOwner(userId: string) {
+async function shareOpenLeads(userId: string) {
+  const owners = await prisma.user.findMany({ where: { receivesNewLeads: true }, select: { id: true } });
+  const ids = owners.map((owner) => owner.id);
+  const leads = await prisma.lead.findMany({
+    where: {
+      OR: [{ assigneeId: null }, { assigneeId: { in: ids } }, { shares: { some: { userId: { in: ids } } } }],
+    },
+    select: { id: true, assigneeId: true },
+  });
+  if (!leads.length) return;
+  await prisma.leadShare.createMany({
+    data: leads.map((lead) => ({ leadId: lead.id, userId })),
+    skipDuplicates: true,
+  });
+  const blank = leads.filter((lead) => !lead.assigneeId).map((lead) => lead.id);
+  if (blank.length) await prisma.lead.updateMany({ where: { id: { in: blank } }, data: { assigneeId: userId } });
+}
+
+export async function toggleNewLeads(userId: string) {
   const person = await prisma.user.findUnique({ where: { id: userId } });
   if (!person || person.role === "CLIENT") throw new HttpError(400, "Choose a team member");
-  const moved = await prisma.$transaction([
-    prisma.user.updateMany({ data: { receivesNewLeads: false } }),
-    prisma.user.update({ where: { id: userId }, data: { receivesNewLeads: true, duty: "OUTREACH" } }),
-    prisma.lead.updateMany({ where: { assigneeId: null }, data: { assigneeId: userId } }),
-  ]);
-  return moved[2].count;
+  const next = !person.receivesNewLeads;
+  await prisma.user.update({
+    where: { id: userId },
+    data: { receivesNewLeads: next, duty: next ? "OUTREACH" : person.duty },
+  });
+  if (next) await shareOpenLeads(userId);
+  return { receivesNewLeads: next };
 }
 
 export async function deleteMember(actor: SessionUser, id: string): Promise<void> {

@@ -14,6 +14,7 @@ export type AttendanceJSON = {
   checkInAt: string | null;
   checkOutAt: string | null;
   hasVoice: boolean;
+  activities: { at: string; kind: string; body: string }[];
 };
 
 type Row = {
@@ -36,6 +37,7 @@ function toJson(row: Row): AttendanceJSON {
     checkInAt: row.checkInAt?.toISOString() ?? null,
     checkOutAt: row.checkOutAt?.toISOString() ?? null,
     hasVoice: Boolean(row.voiceMime),
+    activities: [],
   };
 }
 
@@ -44,17 +46,26 @@ const includeUser = { user: { select: { id: true, name: true, role: true } } } a
 export async function attendanceBoard(actor: SessionUser) {
   const today = karachiDate();
   const from = addDays(today, -13);
-  const [users, rows] = await Promise.all([
+  const admin = actor.role === "ADMIN";
+  const userWhere = admin ? { role: { in: ["ADMIN", "MEMBER"] as ("ADMIN" | "MEMBER")[] } } : { id: actor.id };
+  const [users, rows, activities] = await Promise.all([
     prisma.user.findMany({
-      where: { role: { in: ["ADMIN", "MEMBER"] } },
+      where: userWhere,
       orderBy: { name: "asc" },
       select: { id: true, name: true, role: true },
     }),
     prisma.attendance.findMany({
-      where: { workDate: { gte: dateOnlyToDate(from) } },
+      where: { workDate: { gte: dateOnlyToDate(from) }, ...(admin ? {} : { userId: actor.id }) },
       include: includeUser,
       orderBy: [{ workDate: "desc" }, { checkInAt: "asc" }],
     }),
+    admin
+      ? prisma.activity.findMany({
+          where: { createdAt: { gte: dateOnlyToDate(from) }, kind: { not: "import" } },
+          orderBy: { createdAt: "asc" },
+          select: { userId: true, kind: true, body: true, createdAt: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const todayRows = new Map(
@@ -72,14 +83,32 @@ export async function attendanceBoard(actor: SessionUser) {
       checkInAt: null,
       checkOutAt: null,
       hasVoice: false,
+      activities: [],
     };
+  });
+
+  const byPersonDay = new Map<string, AttendanceJSON["activities"]>();
+  for (const activity of activities) {
+    if (!activity.userId) continue;
+    const key = `${activity.userId}:${karachiDate(activity.createdAt)}`;
+    const list = byPersonDay.get(key) || [];
+    list.push({ at: activity.createdAt.toISOString(), kind: activity.kind, body: activity.body });
+    byPersonDay.set(key, list);
+  }
+  for (const person of team) {
+    person.activities = byPersonDay.get(`${person.userId}:${person.workDate}`) || [];
+  }
+  const history = rows.map((row) => {
+    const json = toJson(row);
+    json.activities = byPersonDay.get(`${row.userId}:${dateToISODate(row.workDate)}`) || [];
+    return json;
   });
 
   return {
     today,
     mine: team.find((person) => person.userId === actor.id) ?? null,
     team,
-    history: rows.map(toJson),
+    history,
   };
 }
 
