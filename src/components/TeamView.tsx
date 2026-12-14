@@ -78,7 +78,7 @@ export function TeamView() {
       <section>
         <h1 className="font-display text-4xl tracking-tight">Team</h1>
         <p className="mt-2 max-w-xl text-sm leading-6 text-mute">
-          Add your employee here. They can view and update leads. Only an admin can add or remove people.
+          This is your admin login. Create each teammate here, then send new daily leads to the person who does outreach, such as Iqra.
         </p>
         <ul className="mt-5 space-y-3">
           {staff.map((person) => (
@@ -88,6 +88,24 @@ export function TeamView() {
                 <p className="text-sm text-mute">{person.email}</p>
               </div>
               <div className="flex items-center gap-2">
+                {person.receivesNewLeads ? <span className="text-xs font-semibold text-pine">New leads</span> : null}
+                {person.role !== "CLIENT" && !person.receivesNewLeads ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost px-3 py-1.5 text-xs"
+                    onClick={async () => {
+                      setError("");
+                      try {
+                        await api(`/api/team/${person.id}`, { method: "PATCH" });
+                        await load();
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Could not update that");
+                      }
+                    }}
+                  >
+                    Send new leads here
+                  </button>
+                ) : null}
                 <span className="rounded-full bg-paper px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-mute">
                   {person.role === "ADMIN" ? "Admin" : person.role === "CLIENT" ? "Client" : "Member"}
                 </span>

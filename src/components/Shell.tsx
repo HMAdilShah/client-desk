@@ -20,6 +20,7 @@ const links = [
   { href: "/leads", label: "Leads" },
   { href: "/projects", label: "Projects" },
   { href: "/attendance", label: "Attendance" },
+  { href: "/report", label: "Report" },
   { href: "/team", label: "Team", admin: true },
 ];
 
@@ -39,8 +40,8 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
       <div className="min-h-dvh">
         <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] flex-col bg-sidebar text-[#e7e1d6] md:flex">
           <div className="px-6 pb-2 pt-7">
-            <div className="font-display text-[1.7rem] leading-none tracking-tight text-[#f6f1e7]">Client Desk</div>
-            <p className="mt-2 text-xs leading-5 text-[#aeb8b2]">H. M. Adil Hussain · Lahore</p>
+            <div className="font-display text-[1.65rem] leading-none tracking-tight text-[#f6f1e7]">Zepyr Solutions</div>
+            <p className="mt-2 text-xs leading-5 text-[#aeb8b2]">CRM · team and clients</p>
           </div>
           <nav className="mt-6 flex flex-1 flex-col gap-1 px-3">
             {items.map((link) => {
@@ -67,7 +68,7 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
 
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-paper/90 px-4 py-3 backdrop-blur md:hidden">
           <div>
-            <div className="font-display text-xl leading-none">Client Desk</div>
+            <div className="font-display text-xl leading-none">Zepyr Solutions</div>
             <p className="text-[11px] text-mute">{user.name}</p>
           </div>
           <button type="button" onClick={logout} className="text-sm font-medium text-pine">

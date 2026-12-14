@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await requireUser();
-    return NextResponse.json(await dashboardData());
+    const user = await requireUser();
+    return NextResponse.json(await dashboardData(user));
   } catch (error) {
     return fail(error);
   }

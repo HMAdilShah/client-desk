@@ -10,6 +10,7 @@ const schema = z.object({
   projectId: z.string().min(1),
   kind: z.enum(["ISSUE", "NEW_WORK"]),
   body: z.string().trim().min(1, "Write what you need").max(8000),
+  links: z.array(z.object({ url: z.string().trim().min(1).max(2000), label: z.string().trim().max(120).optional() })).max(8).optional(),
 });
 
 export async function POST(req: Request) {

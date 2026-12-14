@@ -6,10 +6,12 @@ import { api } from "@/lib/client-api";
 import { followUpLabel, formatDateOnly, formatStamp } from "@/lib/dates";
 import { PIPELINE, STATUS_LABEL, statusTone } from "@/lib/labels";
 import type { DashboardJSON } from "@/lib/types";
+import { useCurrentUser } from "./Shell";
 import { AttendanceStrip } from "./AttendanceView";
 import { DueChip, PriorityPill, Skeleton, Toast } from "./ui";
 
 export function Dashboard() {
+  const me = useCurrentUser();
   const [data, setData] = useState<DashboardJSON | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<string | null>(null);
@@ -70,7 +72,9 @@ export function Dashboard() {
       <header className="mb-6">
         <p className="text-sm text-mute">{data.dateLabel}</p>
         <h1 className="font-display text-4xl tracking-tight">{data.greeting}</h1>
-        <p className="mt-1 text-sm text-mute">Times are in Pakistan. Follow-ups come first.</p>
+        <p className="mt-1 text-sm text-mute">
+          {me.role === "MEMBER" ? "Your assigned leads. Times are in Pakistan." : "Times are in Pakistan. Follow-ups come first."}
+        </p>
       </header>
       <AttendanceStrip />
 

@@ -6,8 +6,8 @@ import { formatStamp } from "@/lib/dates";
 import { useCurrentUser } from "./Shell";
 import { Skeleton } from "./ui";
 
-type FileJSON = { id: string; name: string; mimeType: string; size: number };
-type RequestJSON = { id: string; kind: "ISSUE" | "NEW_WORK"; body: string; createdAt: string; author: string; files: FileJSON[] };
+type LinkJSON = { id: string; url: string; label: string };
+type RequestJSON = { id: string; kind: "ISSUE" | "NEW_WORK"; body: string; createdAt: string; author: string; links: LinkJSON[] };
 type ProjectJSON = {
   id: string;
   name: string;
@@ -80,7 +80,7 @@ export function ProjectsView() {
     <div data-testid="projects" className="mx-auto max-w-6xl">
       <h1 className="font-display text-4xl tracking-tight">Projects</h1>
       <p className="mt-1 max-w-2xl text-sm text-mute">
-        Each project has a portal. The client signs in and can send text, photos, short videos, and a voice note.
+        Each project has a portal. The client signs in and sends text plus links to photos or video on Google Drive or another drive. Those files stay there.
       </p>
       {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
       <div className="mt-5 grid gap-4 lg:grid-cols-[280px_1fr]">
@@ -125,9 +125,15 @@ export function ProjectsView() {
                 <li key={request.id} className="rounded-2xl border border-line p-4">
                   <p className="text-xs font-semibold uppercase tracking-[0.12em] text-mute">{request.kind === "ISSUE" ? "Issue" : "New work"} · {request.author} · {formatStamp(request.createdAt)}</p>
                   <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{request.body}</p>
-                  <div className="mt-3 space-y-2">
-                    {request.files.map((file) => <FilePreview key={file.id} file={file} />)}
-                  </div>
+                  <ul className="mt-3 space-y-1">
+                    {request.links.map((link) => (
+                      <li key={link.id}>
+                        <a className="text-sm font-medium text-pine" href={link.url} target="_blank" rel="noreferrer">
+                          {link.label || link.url}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -138,10 +144,3 @@ export function ProjectsView() {
   );
 }
 
-function FilePreview({ file }: { file: FileJSON }) {
-  const src = `/api/files/${file.id}`;
-  if (file.mimeType.startsWith("image/")) return <img src={src} alt={file.name} className="max-h-64 rounded-xl border border-line" />;
-  if (file.mimeType.startsWith("audio/")) return <audio controls preload="none" src={src} className="w-full" />;
-  if (file.mimeType.startsWith("video/")) return <video controls preload="none" src={src} className="max-h-64 w-full rounded-xl" />;
-  return <a className="text-sm font-medium text-pine" href={src}>{file.name}</a>;
-}

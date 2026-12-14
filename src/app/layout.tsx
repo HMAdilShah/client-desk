@@ -6,8 +6,8 @@ const outfit = Outfit({ subsets: ["latin"], variable: "--font-sans", display: "s
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Client Desk", template: "%s · Client Desk" },
-  description: "Shared client outreach for H. M. Adil Hussain and his team.",
+  title: { default: "Zepyr Solutions", template: "%s · Zepyr Solutions" },
+  description: "CRM for the Zepyr Solutions team and for clients.",
 };
 
 export const viewport: Viewport = {

@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client-api";
 import { formatStamp } from "@/lib/dates";
 import { Skeleton } from "./ui";
 
-type FileJSON = { id: string; name: string; mimeType: string; size: number };
-type RequestJSON = { id: string; kind: "ISSUE" | "NEW_WORK"; body: string; createdAt: string; author: string; files: FileJSON[] };
+type LinkJSON = { id: string; url: string; label: string };
+type RequestJSON = { id: string; kind: "ISSUE" | "NEW_WORK"; body: string; createdAt: string; links: LinkJSON[] };
 type ProjectJSON = { id: string; name: string; clientLabel: string; summary: string; requests: RequestJSON[] };
 
 export function PortalView({ name }: { name: string }) {
@@ -16,11 +16,9 @@ export function PortalView({ name }: { name: string }) {
   const [projectId, setProjectId] = useState("");
   const [kind, setKind] = useState<"ISSUE" | "NEW_WORK">("ISSUE");
   const [body, setBody] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [links, setLinks] = useState<{ url: string; label: string }[]>([{ url: "", label: "" }]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const recorder = useRef<MediaRecorder | null>(null);
 
   async function load() {
     const data = await api<{ projects: ProjectJSON[] }>("/api/projects");
@@ -38,51 +36,23 @@ export function PortalView({ name }: { name: string }) {
     router.refresh();
   }
 
-  async function startVoice() {
-    setError("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
-      const rec = new MediaRecorder(stream, { mimeType: mime });
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-      rec.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop());
-        const blob = new Blob(chunks, { type: rec.mimeType || mime });
-        setFiles((current) => [...current, new File([blob], "voice-note.webm", { type: blob.type })]);
-        setRecording(false);
-      };
-      rec.start();
-      recorder.current = rec;
-      setRecording(true);
-    } catch {
-      setError("Allow the microphone to record a voice note.");
-    }
-  }
-
   async function send(event: React.FormEvent) {
     event.preventDefault();
     if (!projectId) return;
-    const tooBig = files.find((file) => file.size > 2.5 * 1024 * 1024);
-    if (tooBig) {
-      setError(`${tooBig.name} is over 2.5 MB. Send a smaller file.`);
-      return;
-    }
     setBusy(true);
     setError("");
     try {
-      const created = await api<{ id: string }>("/api/portal/requests", {
+      await api("/api/portal/requests", {
         method: "POST",
-        body: JSON.stringify({ projectId, kind, body }),
+        body: JSON.stringify({
+          projectId,
+          kind,
+          body,
+          links: links.filter((link) => link.url.trim()),
+        }),
       });
-      for (const file of files) {
-        await api(`/api/portal/requests/${created.id}/files`, {
-          method: "POST",
-          body: JSON.stringify({ name: file.name, mimeType: file.type || "application/octet-stream", audioBase64: await fileToBase64(file) }),
-        });
-      }
       setBody("");
-      setFiles([]);
+      setLinks([{ url: "", label: "" }]);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send that");
@@ -97,14 +67,16 @@ export function PortalView({ name }: { name: string }) {
     <div data-testid="portal" className="min-h-dvh bg-paper">
       <header className="flex items-center justify-between border-b border-line px-4 py-4 md:px-8">
         <div>
-          <p className="font-display text-2xl leading-none">Client Desk</p>
-          <p className="mt-1 text-xs text-mute">{name}</p>
+          <p className="font-display text-2xl leading-none">Zepyr Solutions</p>
+          <p className="mt-1 text-xs text-mute">{name} · client portal</p>
         </div>
         <button type="button" className="text-sm font-medium text-pine" onClick={logout}>Sign out</button>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-6 md:px-0">
         <h1 className="font-display text-4xl tracking-tight">Your projects</h1>
-        <p className="mt-1 text-sm text-mute">Send an issue or new work with text, a photo, a short video, or a voice note. Each file must be under 2.5 MB.</p>
+        <p className="mt-1 text-sm text-mute">
+          Describe an issue or new work. For photos and video, paste a Google Drive or other link. The file stays in that drive.
+        </p>
         {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
         {!projects ? <Skeleton className="mt-6 h-40" /> : null}
         {projects?.length === 0 ? <p className="mt-6 text-sm text-mute">No project is assigned to this login yet.</p> : null}
@@ -125,25 +97,16 @@ export function PortalView({ name }: { name: string }) {
                 <span className="label">What should we do?</span>
                 <textarea className="field min-h-28" required value={body} onChange={(event) => setBody(event.target.value)} placeholder="Describe the issue or the new work" />
               </label>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <label className="btn btn-ghost cursor-pointer">
-                  Add image or video
-                  <input className="hidden" type="file" accept="image/*,video/*,application/pdf" multiple onChange={(event) => {
-                    setFiles((current) => [...current, ...Array.from(event.target.files || [])]);
-                    event.target.value = "";
-                  }} />
-                </label>
-                {recording ? (
-                  <button type="button" className="btn btn-danger" onClick={() => recorder.current?.stop()}>Stop voice note</button>
-                ) : (
-                  <button type="button" className="btn btn-ghost" onClick={startVoice}>Record voice note</button>
-                )}
+              <div className="mt-4 space-y-2">
+                <p className="label">Drive links</p>
+                {links.map((link, index) => (
+                  <div key={index} className="grid gap-2 sm:grid-cols-[1fr_160px]">
+                    <input className="field" placeholder="https://drive.google.com/..." value={link.url} onChange={(event) => setLinks(links.map((item, i) => i === index ? { ...item, url: event.target.value } : item))} />
+                    <input className="field" placeholder="Label" value={link.label} onChange={(event) => setLinks(links.map((item, i) => i === index ? { ...item, label: event.target.value } : item))} />
+                  </div>
+                ))}
+                <button type="button" className="btn btn-ghost" onClick={() => setLinks([...links, { url: "", label: "" }])}>Add another link</button>
               </div>
-              {files.length ? (
-                <ul className="mt-3 text-sm text-mute">
-                  {files.map((file, index) => <li key={`${file.name}-${index}`}>{file.name} · {Math.ceil(file.size / 1024)} KB</li>)}
-                </ul>
-              ) : null}
               <button className="btn btn-primary mt-4" disabled={busy || !projectId}>{busy ? "Sending…" : "Send"}</button>
             </form>
             <section className="mt-6">
@@ -154,15 +117,13 @@ export function PortalView({ name }: { name: string }) {
                   <li key={request.id} className="card p-4">
                     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-mute">{request.kind === "ISSUE" ? "Issue" : "New work"} · {formatStamp(request.createdAt)}</p>
                     <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{request.body}</p>
-                    <div className="mt-3 space-y-2">
-                      {request.files.map((file) => {
-                        const src = `/api/files/${file.id}`;
-                        if (file.mimeType.startsWith("image/")) return <img key={file.id} src={src} alt={file.name} className="max-h-56 rounded-xl" />;
-                        if (file.mimeType.startsWith("audio/")) return <audio key={file.id} controls preload="none" src={src} className="w-full" />;
-                        if (file.mimeType.startsWith("video/")) return <video key={file.id} controls preload="none" src={src} className="max-h-56 w-full rounded-xl" />;
-                        return <a key={file.id} className="text-sm font-medium text-pine" href={src}>{file.name}</a>;
-                      })}
-                    </div>
+                    <ul className="mt-3 space-y-1">
+                      {request.links.map((link) => (
+                        <li key={link.id}>
+                          <a className="text-sm font-medium text-pine" href={link.url} target="_blank" rel="noreferrer">{link.label || link.url}</a>
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 ))}
               </ul>
@@ -172,14 +133,4 @@ export function PortalView({ name }: { name: string }) {
       </main>
     </div>
   );
-}
-
-async function fileToBase64(file: File) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  const size = 0x8000;
-  for (let index = 0; index < bytes.length; index += size) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + size));
-  }
-  return btoa(binary);
 }

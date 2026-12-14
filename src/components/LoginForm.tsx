@@ -30,12 +30,12 @@ export function LoginForm() {
       <section className="flex flex-col justify-between bg-sidebar px-6 py-8 text-[#f4efe4] md:px-12 md:py-12">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-[#b7c4bd]">Lahore</p>
-          <h1 className="mt-4 max-w-md font-display text-4xl leading-tight md:text-5xl">The day's outreach, in one place.</h1>
+          <h1 className="mt-4 max-w-md font-display text-4xl leading-tight md:text-5xl">Zepyr Solutions</h1>
           <p className="mt-4 max-w-sm text-sm leading-6 text-[#c5d0cb]">
-            Client Desk is the shared board for H. M. Adil Hussain and his team. Follow-ups, direct contacts, and the message ready to send.
+            CRM for the team and for clients. Outreach, projects, and the work clients send in.
           </p>
         </div>
-        <p className="mt-10 text-sm text-[#aeb8b2]">H. M. Adil Hussain · senior Flutter developer</p>
+        <p className="mt-10 text-sm text-[#aeb8b2]">Team sign-in and client portal</p>
       </section>
       <section className="flex items-center bg-paper px-6 py-10 md:px-16">
         <form onSubmit={onSubmit} className="mx-auto w-full max-w-sm">
