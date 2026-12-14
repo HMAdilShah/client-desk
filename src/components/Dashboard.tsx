@@ -74,21 +74,9 @@ export function Dashboard() {
       <header className="mb-6">
         <p className="text-sm text-mute">{data.dateLabel}</p>
         <h1 className="font-display text-4xl tracking-tight">{data.greeting}</h1>
-        <p className="mt-1 text-sm text-mute">
-          {me.duty === "OUTREACH"
-            ? "These are the leads assigned to you for outreach."
-            : me.duty === "DELIVERY"
-              ? "Your work is on Projects. Lead outreach is with the marketing manager."
-              : "Times are in Pakistan. Follow-ups come first."}
-        </p>
       </header>
       <AttendanceStrip />
       {me.role === "ADMIN" ? <Approvals /> : null}
-      {!leadsDesk ? (
-        <p className="mt-4 text-sm text-mute">
-          Leads stay with the marketing manager. File today's work on Report, against each project assigned to you.
-        </p>
-      ) : null}
 
       {leadsDesk ? <>
       <section data-testid="followups" className="card overflow-hidden">

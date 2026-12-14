@@ -24,17 +24,32 @@ export async function listWorkReports(actor: SessionUser) {
     projectName: row.project?.name ?? "",
     workDate: dateToISODate(row.workDate),
     body: row.body,
+    hasVoice: Boolean(row.voiceMime),
     updatedAt: row.updatedAt.toISOString(),
   }));
 }
 
+const VOICE_TYPES = new Set(["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-m4a"]);
+const MAX_VOICE_BYTES = 4_000_000;
+
+function readVoice(audioBase64?: string | null, mimeType?: string | null) {
+  if (!audioBase64) return null;
+  const mime = (mimeType || "").split(";")[0]?.trim().toLowerCase() || "";
+  if (!VOICE_TYPES.has(mime)) throw new HttpError(400, "Record a voice note in the browser");
+  const bytes = Buffer.from(audioBase64, "base64");
+  if (bytes.length < 32) throw new HttpError(400, "The recording is empty");
+  if (bytes.length > MAX_VOICE_BYTES) throw new HttpError(400, "Keep the note under about three minutes");
+  return { mime, data: new Uint8Array(bytes) };
+}
+
 export async function saveWorkReport(
   actor: SessionUser,
-  input: { projectId?: string | null; body: string; workDate?: string },
+  input: { projectId?: string | null; body?: string; workDate?: string; audioBase64?: string | null; mimeType?: string | null },
 ) {
   if (actor.role === "CLIENT") throw new HttpError(403, "Clients do not file studio reports");
-  const body = input.body.trim();
-  if (!body) throw new HttpError(400, "Write what you did today");
+  const body = (input.body || "").trim();
+  const voice = readVoice(input.audioBase64, input.mimeType);
+  if (!body && !voice) throw new HttpError(400, "Write the day or leave a voice note");
   if (body.length > 4000) throw new HttpError(400, "Keep the report under 4000 characters");
   const workDate = dateOnlyToDate(input.workDate && /^\d{4}-\d{2}-\d{2}$/.test(input.workDate) ? input.workDate : karachiDate());
   const projectId = input.projectId || null;
@@ -49,12 +64,23 @@ export async function saveWorkReport(
   const existing = await prisma.workReport.findFirst({
     where: { userId: actor.id, projectId, workDate },
   });
+  const voiceData = voice ? { voiceMime: voice.mime, voiceData: voice.data } : {};
   if (existing) {
-    await prisma.workReport.update({ where: { id: existing.id }, data: { body } });
+    await prisma.workReport.update({ where: { id: existing.id }, data: { body: body || existing.body, ...voiceData } });
   } else {
-    await prisma.workReport.create({ data: { userId: actor.id, projectId, workDate, body } });
+    await prisma.workReport.create({ data: { userId: actor.id, projectId, workDate, body, ...voiceData } });
   }
   return listWorkReports(actor);
+}
+
+export async function workVoice(actor: SessionUser, id: string) {
+  const row = await prisma.workReport.findUnique({
+    where: { id },
+    select: { userId: true, voiceMime: true, voiceData: true },
+  });
+  if (!row?.voiceData || !row.voiceMime) throw new HttpError(404, "No voice note on this report");
+  if (actor.role !== "ADMIN" && row.userId !== actor.id) throw new HttpError(403, "You can play your own note");
+  return { mime: row.voiceMime, data: Buffer.from(row.voiceData) };
 }
 
 export async function listWorkOrders(actor: SessionUser) {

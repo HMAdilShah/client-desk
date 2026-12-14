@@ -137,7 +137,9 @@ model WorkReport {
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   workDate  DateTime @db.Date
-  body      String
+  body      String   @default("")
+  voiceMime String   @default("")
+  voiceData Bytes?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client-api";
 import { formatDateOnly, karachiDate } from "@/lib/dates";
 import { useCurrentUser } from "./Shell";
@@ -13,6 +13,7 @@ type Report = {
   projectName: string;
   workDate: string;
   body: string;
+  hasVoice: boolean;
 };
 
 type Project = { id: string; name: string };
@@ -25,6 +26,12 @@ export function WorkReports({ projectId }: { projectId?: string }) {
   const [chosen, setChosen] = useState(projectId || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "recording" | "preview">("idle");
+  const [seconds, setSeconds] = useState(0);
+  const [preview, setPreview] = useState<string | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const timer = useRef<number | null>(null);
+  const blob = useRef<Blob | null>(null);
 
   async function load() {
     const data = await api<{ reports: Report[] }>("/api/work");
@@ -45,12 +52,25 @@ export function WorkReports({ projectId }: { projectId?: string }) {
     setBusy(true);
     setError("");
     try {
+      let audioBase64: string | undefined;
+      let mimeType: string | undefined;
+      const file = blob.current;
+      if (file) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        audioBase64 = btoa(binary);
+        mimeType = file.type || "audio/webm";
+      }
       const data = await api<{ reports: Report[] }>("/api/work", {
         method: "POST",
-        body: JSON.stringify({ body, projectId: projectId || chosen || null, workDate: karachiDate() }),
+        body: JSON.stringify({ body, projectId: projectId || chosen || null, workDate: karachiDate(), audioBase64, mimeType }),
       });
       setReports(projectId ? data.reports.filter((row) => row.projectId === projectId) : data.reports);
       setBody("");
+      setPreview(null);
+      setPhase("idle");
+      blob.current = null;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the report");
     } finally {
@@ -63,11 +83,6 @@ export function WorkReports({ projectId }: { projectId?: string }) {
   return (
     <section className="card p-5">
       <h2 className="font-display text-2xl">Daily work report</h2>
-      <p className="mt-1 text-sm text-mute">
-        {me.role === "ADMIN"
-          ? "File your own day here. Below that, you see every person's reports."
-          : "This is your report only. The admin sees the whole team."}
-      </p>
       <form onSubmit={submit} className="mt-4 space-y-3">
         {!projectId ? (
           <label className="block max-w-sm">
@@ -82,8 +97,59 @@ export function WorkReports({ projectId }: { projectId?: string }) {
         ) : null}
         <label className="block">
           <span className="label">What you did today</span>
-          <textarea className="field" rows={4} required value={body} onChange={(event) => setBody(event.target.value)} />
+          <textarea className="field" rows={4} value={body} onChange={(event) => setBody(event.target.value)} />
         </label>
+        <div>
+          <span className="label">Voice note</span>
+          {phase === "recording" ? (
+            <div className="mt-2 flex items-center gap-3">
+              <span className="inline-flex h-3 w-3 animate-pulse rounded-full bg-clay" />
+              <span className="font-medium tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
+              <button type="button" className="btn btn-ghost" onClick={() => { if (timer.current) window.clearInterval(timer.current); recorder.current?.stop(); }}>Stop</button>
+            </div>
+          ) : null}
+          {phase === "preview" && preview ? <audio controls src={preview} className="mt-2 w-full" /> : null}
+          {phase !== "recording" ? (
+            <button
+              type="button"
+              className="btn btn-ghost mt-2"
+              onClick={async () => {
+                setError("");
+                try {
+                  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                  const rec = new MediaRecorder(stream);
+                  const chunks: Blob[] = [];
+                  rec.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+                  rec.onstop = () => {
+                    stream.getTracks().forEach((track) => track.stop());
+                    const file = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+                    blob.current = file;
+                    setPreview(URL.createObjectURL(file));
+                    setPhase("preview");
+                  };
+                  recorder.current = rec;
+                  setSeconds(0);
+                  setPhase("recording");
+                  rec.start();
+                  timer.current = window.setInterval(() => {
+                    setSeconds((value) => {
+                      if (value >= 179) {
+                        rec.stop();
+                        if (timer.current) window.clearInterval(timer.current);
+                        return 180;
+                      }
+                      return value + 1;
+                    });
+                  }, 1000);
+                } catch {
+                  setError("Allow the microphone, then try the recording again.");
+                }
+              }}
+            >
+              {preview ? "Record again" : "Record voice note"}
+            </button>
+          ) : null}
+        </div>
         <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save today's report"}</button>
       </form>
       {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
@@ -95,7 +161,10 @@ export function WorkReports({ projectId }: { projectId?: string }) {
               {formatDateOnly(row.workDate)}
               {row.projectName ? ` · ${row.projectName}` : ""}
             </p>
-            <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{row.body}</p>
+            {row.body ? <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{row.body}</p> : null}
+            {row.hasVoice && (me.role === "ADMIN" || row.userId === me.id) ? (
+              <audio controls preload="none" src={`/api/work/${row.id}/voice`} className="mt-2 w-full" />
+            ) : null}
           </li>
         ))}
         {reports && reports.length === 0 ? <li className="py-3 text-sm text-mute">No reports in the last 30 days.</li> : null}

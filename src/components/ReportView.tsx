@@ -39,13 +39,6 @@ export function ReportView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl tracking-tight">Reports</h1>
-          <p className="mt-1 text-sm text-mute">
-            {me.role === "ADMIN"
-              ? "File your own day. You also see every person's reports, attendance, and lead numbers."
-              : leads
-                ? "File the day's work and review your own lead numbers."
-                : "File what you did on each assigned project. You only see your own reports."}
-          </p>
         </div>
         {leads ? <label>
           <span className="label">Month</span>

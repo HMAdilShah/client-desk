@@ -20,9 +20,11 @@ export async function POST(req: Request) {
     const user = await requireTeam();
     const parsed = z
       .object({
-        body: z.string().trim().min(1).max(4000),
+        body: z.string().trim().max(4000).optional(),
         projectId: z.string().trim().min(1).nullable().optional(),
         workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        audioBase64: z.string().min(1).optional(),
+        mimeType: z.string().min(1).max(80).optional(),
       })
       .safeParse(await req.json().catch(() => null));
     if (!parsed.success) return bad("Write the day's work");
