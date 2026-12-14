@@ -11,6 +11,8 @@ export function TeamView() {
   const [people, setPeople] = useState<PersonJSON[] | null>(null);
   const [error, setError] = useState("");
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "MEMBER" as "MEMBER" | "ADMIN" });
+  const [clientForm, setClientForm] = useState({ name: "", email: "", password: "", projectIds: [] as string[] });
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
 
@@ -21,6 +23,9 @@ export function TeamView() {
 
   useEffect(() => {
     load().catch((err) => setError(err instanceof Error ? err.message : "Could not load the team"));
+    api<{ projects: { id: string; name: string }[] }>("/api/projects")
+      .then((data) => setProjects(data.projects))
+      .catch(() => setProjects([]));
   }, []);
 
   async function add(event: React.FormEvent) {
@@ -49,7 +54,24 @@ export function TeamView() {
     }
   }
 
+  async function addClient(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/team", { method: "POST", body: JSON.stringify({ ...clientForm, role: "CLIENT" }) });
+      setClientForm({ name: "", email: "", password: "", projectIds: [] });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add the client");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!people && !error) return <Skeleton className="h-64" />;
+  const staff = people?.filter((person) => person.role !== "CLIENT") || [];
+  const clients = people?.filter((person) => person.role === "CLIENT") || [];
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -59,7 +81,7 @@ export function TeamView() {
           Add your employee here. They can view and update leads. Only an admin can add or remove people.
         </p>
         <ul className="mt-5 space-y-3">
-          {people?.map((person) => (
+          {staff.map((person) => (
             <li key={person.id} className="card flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <p className="font-medium">{person.name}</p>
@@ -67,7 +89,7 @@ export function TeamView() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="rounded-full bg-paper px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-mute">
-                  {person.role === "ADMIN" ? "Admin" : "Member"}
+                  {person.role === "ADMIN" ? "Admin" : person.role === "CLIENT" ? "Client" : "Member"}
                 </span>
                 {person.id !== me.id ? (
                   pendingRemove === person.id ? (
@@ -112,6 +134,49 @@ export function TeamView() {
           {busy ? "Adding…" : "Add to the team"}
         </button>
       </form>
+      <section className="card p-5 lg:col-span-2">
+        <h2 className="font-display text-2xl">Client logins</h2>
+        <p className="mt-1 text-sm text-mute">A client only sees the projects you assign. They can send issues and new work from their portal.</p>
+        <ul className="mt-4 space-y-2">
+          {clients.length === 0 ? <li className="text-sm text-mute">No client logins yet.</li> : null}
+          {clients.map((person) => (
+            <li key={person.id} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2">
+              <div>
+                <p className="font-medium">{person.name}</p>
+                <p className="text-sm text-mute">{person.email}</p>
+              </div>
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => remove(person.id)}>Remove</button>
+            </li>
+          ))}
+        </ul>
+        <form onSubmit={addClient} className="mt-4 grid gap-3 md:grid-cols-2">
+          <label className="block"><span className="label">Name</span><input className="field" required value={clientForm.name} onChange={(event) => setClientForm({ ...clientForm, name: event.target.value })} /></label>
+          <label className="block"><span className="label">Email</span><input className="field" type="email" required value={clientForm.email} onChange={(event) => setClientForm({ ...clientForm, email: event.target.value })} /></label>
+          <label className="block"><span className="label">Password</span><input className="field" required minLength={8} value={clientForm.password} onChange={(event) => setClientForm({ ...clientForm, password: event.target.value })} /></label>
+          <fieldset className="block">
+            <legend className="label">Projects</legend>
+            <div className="space-y-1">
+              {projects.length === 0 ? <p className="text-sm text-mute">Create a project first.</p> : null}
+              {projects.map((project) => (
+                <label key={project.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={clientForm.projectIds.includes(project.id)}
+                    onChange={(event) => {
+                      const projectIds = event.target.checked
+                        ? [...clientForm.projectIds, project.id]
+                        : clientForm.projectIds.filter((id) => id !== project.id);
+                      setClientForm({ ...clientForm, projectIds });
+                    }}
+                  />
+                  {project.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <button className="btn btn-primary md:col-span-2" disabled={busy}>{busy ? "Adding…" : "Create client login"}</button>
+        </form>
+      </section>
     </div>
   );
 }

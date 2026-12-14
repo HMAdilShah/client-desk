@@ -603,8 +603,23 @@ export async function listPeople(): Promise<PersonJSON[]> {
   }));
 }
 
-export async function createMember(input: { name: string; email: string; password: string; role?: "ADMIN" | "MEMBER" }): Promise<PersonJSON> {
+export async function createMember(input: {
+  name: string;
+  email: string;
+  password: string;
+  role?: "ADMIN" | "MEMBER" | "CLIENT";
+  projectIds?: string[];
+}): Promise<PersonJSON> {
   const email = input.email.trim().toLowerCase();
+  const role = input.role || "MEMBER";
+  const projectIds = [...new Set(input.projectIds || [])];
+  if (role === "CLIENT" && projectIds.length === 0) {
+    throw new HttpError(400, "Choose at least one project for this client");
+  }
+  if (projectIds.length) {
+    const found = await prisma.project.count({ where: { id: { in: projectIds } } });
+    if (found !== projectIds.length) throw new HttpError(400, "One of those projects does not exist");
+  }
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) throw new HttpError(409, "Someone already uses that email");
   const user = await prisma.user.create({
@@ -612,7 +627,8 @@ export async function createMember(input: { name: string; email: string; passwor
       name: input.name.trim(),
       email,
       passwordHash: await hashPassword(input.password),
-      role: input.role || "MEMBER",
+      role,
+      access: projectIds.length ? { create: projectIds.map((projectId) => ({ projectId })) } : undefined,
     },
   });
   return { id: user.id, name: user.name, email: user.email, role: user.role, createdAt: user.createdAt.toISOString() };

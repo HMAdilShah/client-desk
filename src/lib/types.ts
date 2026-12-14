@@ -46,7 +46,7 @@ export type PersonJSON = {
   id: string;
   name: string;
   email: string;
-  role: "ADMIN" | "MEMBER";
+  role: "ADMIN" | "MEMBER" | "CLIENT";
   createdAt: string;
 };
 
@@ -75,7 +75,7 @@ export type DashboardJSON = {
   byPerson: {
     id: string;
     name: string;
-    role: "ADMIN" | "MEMBER";
+    role: "ADMIN" | "MEMBER" | "CLIENT";
     count: number;
     latest: { body: string; at: string } | null;
   }[];

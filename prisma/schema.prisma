@@ -10,6 +10,18 @@ datasource db {
 enum Role {
   ADMIN
   MEMBER
+  CLIENT
+}
+
+enum ProjectStatus {
+  ACTIVE
+  PAUSED
+  DONE
+}
+
+enum RequestKind {
+  ISSUE
+  NEW_WORK
 }
 
 enum Platform {
@@ -59,6 +71,55 @@ model User {
   assigned     Lead[]       @relation("Assignee")
   activities   Activity[]
   attendance   Attendance[]
+  access       ProjectAccess[]
+  requests     ProjectRequest[]
+}
+
+model Project {
+  id          String         @id @default(cuid())
+  name        String
+  clientLabel String         @default("")
+  summary     String         @default("")
+  status      ProjectStatus  @default(ACTIVE)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  access      ProjectAccess[]
+  requests    ProjectRequest[]
+}
+
+model ProjectAccess {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model ProjectRequest {
+  id        String      @id @default(cuid())
+  projectId String
+  authorId  String
+  kind      RequestKind
+  body      String
+  createdAt DateTime    @default(now())
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  files     ProjectFile[]
+
+  @@index([projectId, createdAt])
+}
+
+model ProjectFile {
+  id        String         @id @default(cuid())
+  requestId String
+  name      String
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime       @default(now())
+  request   ProjectRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 }
 
 model Attendance {

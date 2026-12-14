@@ -9,7 +9,7 @@ export type AttendanceJSON = {
   id: string | null;
   userId: string;
   name: string;
-  role: "ADMIN" | "MEMBER";
+  role: "ADMIN" | "MEMBER" | "CLIENT";
   workDate: string;
   checkInAt: string | null;
   checkOutAt: string | null;
@@ -23,7 +23,7 @@ type Row = {
   checkInAt: Date | null;
   checkOutAt: Date | null;
   voiceMime: string;
-  user: { id: string; name: string; role: "ADMIN" | "MEMBER" };
+  user: { id: string; name: string; role: "ADMIN" | "MEMBER" | "CLIENT" };
 };
 
 function toJson(row: Row): AttendanceJSON {
@@ -45,7 +45,11 @@ export async function attendanceBoard(actor: SessionUser) {
   const today = karachiDate();
   const from = addDays(today, -13);
   const [users, rows] = await Promise.all([
-    prisma.user.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
+    prisma.user.findMany({
+      where: { role: { in: ["ADMIN", "MEMBER"] } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, role: true },
+    }),
     prisma.attendance.findMany({
       where: { workDate: { gte: dateOnlyToDate(from) } },
       include: includeUser,

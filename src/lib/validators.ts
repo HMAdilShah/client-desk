@@ -117,7 +117,8 @@ export const memberSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email").max(200),
   password: z.string().min(8, "Use at least 8 characters").max(200),
-  role: z.enum(["ADMIN", "MEMBER"]).optional(),
+  role: z.enum(["ADMIN", "MEMBER", "CLIENT"]).optional(),
+  projectIds: z.array(z.string().min(1)).max(20).optional(),
 });
 
 const ingestLeadSchema = z.object({

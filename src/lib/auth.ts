@@ -77,7 +77,7 @@ export type SessionUser = {
   id: string;
   email: string;
   name: string;
-  role: "ADMIN" | "MEMBER";
+  role: "ADMIN" | "MEMBER" | "CLIENT";
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -104,6 +104,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Unauthorized");
+  return user;
+}
+
+export async function requireTeam(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (user.role === "CLIENT") throw new HttpError(403, "That page is for the studio");
   return user;
 }
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { requireTeam } from "@/lib/auth";
 import { listPeople } from "@/lib/leads";
 import { fail } from "@/lib/route";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await requireUser();
+    await requireTeam();
     const users = await listPeople();
     return NextResponse.json({
       users: users.map((user) => ({ id: user.id, name: user.name, role: user.role, email: user.email })),
