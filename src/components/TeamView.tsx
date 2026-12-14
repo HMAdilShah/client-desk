@@ -49,6 +49,24 @@ export function TeamView() {
     }
   }
 
+  async function changeRole(id: string, value: string) {
+    const [role, duty] = value.split(":") as ["ADMIN" | "MEMBER", "ALL" | "OUTREACH" | "DELIVERY"];
+    setError("");
+    try {
+      const result = await api<{ selfChanged?: boolean }>(`/api/team/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role, duty }),
+      });
+      if (result.selfChanged) {
+        window.location.assign("/");
+        return;
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change that role");
+    }
+  }
+
   async function remove(id: string) {
     setError("");
     try {
@@ -112,9 +130,17 @@ export function TeamView() {
                     Send new leads here
                   </button>
                 ) : null}
-                <span className="rounded-full bg-paper px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-mute">
-                  {person.role === "ADMIN" ? "Admin" : person.role === "CLIENT" ? "Client" : "Member"}
-                </span>
+                <label className="sr-only" htmlFor={`role-${person.id}`}>Role for {person.name}</label>
+                <select
+                  id={`role-${person.id}`}
+                  className="field w-auto py-1.5 text-xs"
+                  value={person.role === "ADMIN" ? "ADMIN:ALL" : person.duty === "OUTREACH" ? "MEMBER:OUTREACH" : "MEMBER:DELIVERY"}
+                  onChange={(event) => changeRole(person.id, event.target.value)}
+                >
+                  <option value="MEMBER:OUTREACH">Marketing manager</option>
+                  <option value="MEMBER:DELIVERY">Developer</option>
+                  <option value="ADMIN:ALL">Admin</option>
+                </select>
                 {person.id !== me.id ? (
                   pendingRemove === person.id ? (
                     <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" onClick={() => remove(person.id)}>

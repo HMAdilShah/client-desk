@@ -1,14 +1,28 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
-import { deleteMember, setNewLeadOwner } from "@/lib/leads";
-import { fail } from "@/lib/route";
+import { deleteMember, setNewLeadOwner, updateMemberRole } from "@/lib/leads";
+import { bad, fail } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
 
-export async function PATCH(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+const roleSchema = z.object({
+  role: z.enum(["ADMIN", "MEMBER"]),
+  duty: z.enum(["ALL", "OUTREACH", "DELIVERY"]),
+});
+
+export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    await requireAdmin();
-    await setNewLeadOwner((await ctx.params).id);
+    const admin = await requireAdmin();
+    const id = (await ctx.params).id;
+    const body = await req.json().catch(() => null);
+    if (body && typeof body === "object" && "role" in body) {
+      const parsed = roleSchema.safeParse(body);
+      if (!parsed.success) return bad("Choose admin, marketing manager, or developer");
+      const result = await updateMemberRole(admin, id, parsed.data);
+      return NextResponse.json({ ok: true, ...result });
+    }
+    await setNewLeadOwner(id);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return fail(error);

@@ -665,6 +665,32 @@ export async function createMember(input: {
   };
 }
 
+export async function updateMemberRole(
+  actor: SessionUser,
+  id: string,
+  input: { role: "ADMIN" | "MEMBER"; duty: "ALL" | "OUTREACH" | "DELIVERY" },
+) {
+  const person = await prisma.user.findUnique({ where: { id } });
+  if (!person || person.role === "CLIENT") throw new HttpError(400, "Change a team member, not a client login");
+  if (person.role === "ADMIN" && input.role !== "ADMIN") {
+    const admins = await prisma.user.count({ where: { role: "ADMIN" } });
+    if (admins <= 1) throw new HttpError(400, "Keep at least one admin");
+  }
+  const duty = input.role === "ADMIN" ? "ALL" : input.duty;
+  await prisma.user.update({
+    where: { id },
+    data: {
+      role: input.role,
+      duty,
+      receivesNewLeads: duty === "OUTREACH" ? person.receivesNewLeads : false,
+    },
+  });
+  if (actor.id === id && input.role !== "ADMIN") {
+    return { selfChanged: true };
+  }
+  return { selfChanged: false };
+}
+
 export async function setNewLeadOwner(userId: string) {
   const person = await prisma.user.findUnique({ where: { id: userId } });
   if (!person || person.role === "CLIENT") throw new HttpError(400, "Choose a team member");
