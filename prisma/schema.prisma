@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum Platform {
+  X
+  REDDIT
+  LINKEDIN
+  FREELANCER
+  WEBSITE
+  FORUM
+  OTHER
+}
+
+enum Category {
+  MOBILE_APP
+  WEB
+  DASHBOARD
+  DESIGN
+  SOCIAL_MEDIA
+}
+
+enum Priority {
+  HIGH
+  MED
+  LOW
+}
+
+enum LeadStatus {
+  TO_CONTACT
+  CONTACTED
+  REPLIED
+  IN_DISCUSSION
+  PROPOSAL_SENT
+  WON
+  LOST
+  NO_RESPONSE
+  NOT_A_FIT
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         Role
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  assigned     Lead[]     @relation("Assignee")
+  activities   Activity[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Lead {
+  id             String     @id @default(cuid())
+  dateAdded      DateTime
+  platform       Platform
+  postUrl        String?    @unique
+  clientName     String
+  company        String     @default("")
+  location       String     @default("")
+  need           String     @default("")
+  category       Category
+  priority       Priority   @default(MED)
+  budget         String     @default("")
+  email          String     @default("")
+  phone          String     @default("")
+  whatsapp       String     @default("")
+  linkedin       String     @default("")
+  website        String     @default("")
+  otherSocials   String     @default("")
+  message        String     @default("")
+  status         LeadStatus @default(TO_CONTACT)
+  assigneeId     String?
+  assignee       User?      @relation("Assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  contactedOn    DateTime?
+  lastActivityAt DateTime?
+  nextFollowUp   DateTime?  @db.Date
+  notes          String     @default("")
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  activities     Activity[]
+
+  @@index([status])
+  @@index([nextFollowUp])
+  @@index([assigneeId])
+  @@index([dateAdded])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind      String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
+  @@index([createdAt])
+}

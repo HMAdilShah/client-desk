@@ -1,3 +1,286 @@
-# New repo
+# Client Desk
 
-This repo was created by a Cursor cloud agent.
+Shared outreach board for H. M. Adil Hussain and his employee. Both sign in, work the same lead list, and see who needs a follow-up today.
+
+Leads move through a pipeline: To contact, Contacted, Replied, In discussion, Proposal sent, then Won, Lost, No response, or Not a fit. Email, phone, and WhatsApp sit at the top of each lead. A lead with none of those is marked **No direct contact yet**.
+
+## What you need installed
+
+- Node.js 20 or newer
+- A Postgres database
+
+## Environment variables
+
+Copy the example file and fill it in:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | What it is |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string |
+| `ADMIN_EMAIL` | Email for the first admin (the owner) |
+| `ADMIN_PASSWORD` | Password for that admin. At least 8 characters |
+| `INGEST_TOKEN` | Secret the daily lead finder sends as a bearer token |
+| `SESSION_SECRET` | Secret used to protect the login cookie. At least 16 characters, different from `INGEST_TOKEN` |
+
+Make the two secrets with:
+
+```bash
+openssl rand -base64 32
+```
+
+Passwords are stored as bcrypt hashes. The browser session is an httpOnly cookie, so page scripts cannot read it.
+
+## Run it on your machine
+
+1. Create a database and put its URL in `DATABASE_URL`.
+2. Install dependencies:
+
+```bash
+npm install
+```
+
+3. Create the tables:
+
+```bash
+npx prisma migrate deploy
+```
+
+4. Create the admin and import the spreadsheet:
+
+```bash
+npm run seed
+```
+
+The seed reads `data/client_outreach_todo.xlsx` (the Leads sheet). It skips leads based in India (the word India or Indian, an Indian city, or a budget in ₹ or INR) and leads whose link is on upwork.com. It prints how many were imported and how many were left out, with the reason for each skipped row. Emails, phones, and WhatsApp numbers found on a row are copied into the contact fields. Running the seed again does not duplicate leads, and it does not change the admin password after the admin exists.
+
+5. Start the app:
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+
+## Deploy on Vercel
+
+The app is a Next.js project. Connect this Origin repository to a Vercel project, and use a Postgres database such as Neon from the Vercel marketplace.
+
+### 1. Create the database
+
+In the Vercel project, open the Storage or Marketplace tab and add **Neon Postgres**. Vercel writes `DATABASE_URL` into the project for you.
+
+Neon gives you two URLs. Put the **pooled** URL in `DATABASE_URL` so the app can open lots of short connections. If `prisma migrate deploy` later fails because of the pooler, run that one command with the **direct** URL in `DATABASE_URL` instead, then put the pooled URL back for the running app.
+
+### 2. Set the environment variables
+
+In the Vercel project, go to **Settings → Environment Variables** and add these for Production (and Preview, if you want preview deploys to work):
+
+- `DATABASE_URL` — often already filled in by Neon
+- `ADMIN_EMAIL` — the owner's email address
+- `ADMIN_PASSWORD` — a long password the owner will type to sign in
+- `INGEST_TOKEN` — a long random secret for the daily lead finder
+- `SESSION_SECRET` — a different long random secret
+
+Generate `INGEST_TOKEN` and `SESSION_SECRET` with `openssl rand -base64 32`. Do not reuse the admin password for either one.
+
+### 3. Deploy
+
+Push this repository. Vercel builds and deploys it. The site can show errors until the tables exist. That is expected. Do the next step before you try to sign in.
+
+### 4. Run the migrations
+
+On your computer, from this project folder, point the command at the production database and create the tables:
+
+```bash
+export DATABASE_URL="postgresql://....the production url...."
+npx prisma migrate deploy
+```
+
+This creates the tables. It does not delete anything if you run it again later.
+
+### 5. Create the admin and import the leads
+
+In the same terminal, export the other variables (use the same values you saved in Vercel) and run the seed:
+
+```bash
+export ADMIN_EMAIL="owner@example.com"
+export ADMIN_PASSWORD="the password you chose"
+export INGEST_TOKEN="the ingest secret"
+export SESSION_SECRET="the session secret"
+npm run seed
+```
+
+The command prints how many leads were imported and which rows were excluded. Sign in on the deployed site with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The admin's name is H. M. Adil Hussain.
+
+### 6. Invite the employee
+
+1. Sign in as the admin.
+2. Open **Team**.
+3. Enter the employee's name, email, and a password. Leave the role as **Member**.
+4. Send them the site address, that email, and that password.
+
+They can view and update leads, log outreach, and move the pipeline. They cannot add or remove people. You can remove them later from the same Team page. The app will not remove the last admin, and you cannot remove yourself.
+
+### 7. Point the daily lead finder at the two API routes
+
+Use the same `INGEST_TOKEN` in the `Authorization` header. Details and curl examples are below.
+
+## Lead finder API
+
+Both routes require:
+
+```http
+Authorization: Bearer YOUR_INGEST_TOKEN
+```
+
+A missing or wrong token gets `401` and `{ "error": "Unauthorized" }`. There is no login cookie on these routes.
+
+### POST /api/leads/ingest
+
+Send a JSON **array** of leads. The app dedupes on the post URL (trailing slashes and `utm_*` query params are ignored). The first copy is created. Later copies of the same URL are skipped, including duplicates inside one request.
+
+```bash
+curl -s -X POST "$APP_URL/api/leads/ingest" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {
+      "postUrl": "https://www.reddit.com/r/example/comments/abc/hiring_a_flutter_dev/",
+      "clientName": "Example founder",
+      "company": "Example Co",
+      "location": "Lahore, Pakistan",
+      "platform": "Reddit",
+      "category": "mobile app",
+      "priority": "High",
+      "budget": "$2,000",
+      "need": "A Flutter app for deliveries and a small admin dashboard",
+      "email": "founder@example.com",
+      "phone": "+92 300 0000000",
+      "whatsapp": "+92 300 0000000",
+      "linkedin": "",
+      "website": "https://example.com",
+      "otherSocials": "X: @example",
+      "message": "Hi, I saw your post about the delivery app...",
+      "notes": "Posted today",
+      "status": "To contact",
+      "dateAdded": "2026-12-14",
+      "nextFollowUp": "2026-12-17"
+    }
+  ]'
+```
+
+`postUrl` must be an `http` or `https` URL. `clientName`, `platform`, and `category` are required.
+
+Allowed values:
+
+- `platform`: `X`, `Reddit`, `LinkedIn`, `Freelancer`, `website`, `forum`, `other`
+- `category`: `mobile app`, `web`, `dashboard`, `design`, `social media`
+- `priority`: `High`, `Med`, `Low` (optional, default Med)
+- `status`: `To contact`, `Contacted`, `Replied`, `In discussion`, `Proposal sent`, `Won`, `Lost`, `No response`, `Not a fit` (optional, default To contact)
+- `dateAdded`, `nextFollowUp`, `contactedOn`: `YYYY-MM-DD` or omit them
+
+A successful call looks like this:
+
+```json
+{
+  "created": 1,
+  "skipped": 0,
+  "results": [
+    {
+      "postUrl": "https://www.reddit.com/r/example/comments/abc/hiring_a_flutter_dev/",
+      "result": "created",
+      "id": "cm..."
+    }
+  ]
+}
+```
+
+A duplicate looks like this:
+
+```json
+{
+  "created": 0,
+  "skipped": 1,
+  "results": [
+    {
+      "postUrl": "https://www.reddit.com/r/example/comments/abc/hiring_a_flutter_dev/",
+      "result": "skipped",
+      "reason": "Duplicate URL",
+      "id": "cm..."
+    }
+  ]
+}
+```
+
+Send at most 200 leads at a time. If the body is not a JSON array, the response is `400`.
+
+### GET /api/leads/export
+
+Returns every lead, including status, the contact fields, follow-up date, and the latest activity. The daily finder uses this to see what already happened.
+
+```bash
+curl -s "$APP_URL/api/leads/export" \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+```json
+{
+  "count": 1,
+  "leads": [
+    {
+      "id": "cm...",
+      "status": "To contact",
+      "priority": "High",
+      "category": "Mobile app",
+      "platform": "Reddit",
+      "clientName": "Example founder",
+      "company": "Example Co",
+      "location": "Lahore, Pakistan",
+      "need": "A Flutter app for deliveries and a small admin dashboard",
+      "budget": "$2,000",
+      "postUrl": "https://www.reddit.com/r/example/comments/abc/hiring_a_flutter_dev/",
+      "email": "founder@example.com",
+      "phone": "+92 300 0000000",
+      "whatsapp": "+92 300 0000000",
+      "linkedin": "",
+      "website": "https://example.com",
+      "otherSocials": "X: @example",
+      "message": "Hi, I saw your post about the delivery app...",
+      "notes": "Posted today",
+      "dateAdded": "2026-12-14T12:00:00.000Z",
+      "contactedOn": null,
+      "nextFollowUp": "2026-12-17",
+      "lastActivityAt": "2026-12-14T12:00:00.000Z",
+      "assignee": null,
+      "hasDirectContact": true,
+      "lastActivity": {
+        "at": "2026-12-14T12:00:00.000Z",
+        "kind": "import",
+        "body": "Added by the lead finder.",
+        "by": null
+      }
+    }
+  ]
+}
+```
+
+`hasDirectContact` is true when email, phone, or WhatsApp is filled in. `nextFollowUp` is a calendar date. `lastActivity` is the newest timeline entry, or `null`.
+
+## How follow-ups work
+
+Logging an outreach writes a timeline line and suggests the next follow-up three days later. You can change that date before saving. The dashboard's one-click actions do this immediately:
+
+- **Contacted** sets the status to Contacted (unless the lead is already further along), sets contacted-on if it was empty, and sets the follow-up to three days out.
+- **Log reply** moves the lead to Replied and sets the follow-up three days out.
+- **Snooze 3d** only moves the follow-up.
+- **No response** sets that status and clears the follow-up so it leaves the due list.
+
+"Today" and the weekly activity counts use Pakistan time (Asia/Karachi).
+
+## Roles
+
+- **Admin** can do everything, including adding and removing teammates and deleting a lead.
+- **Member** can view and update leads, log activity, and assign work. A member cannot open Team or call the team APIs.
