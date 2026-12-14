@@ -6,6 +6,7 @@ import { api } from "@/lib/client-api";
 import { followUpLabel, formatDateOnly, formatStamp } from "@/lib/dates";
 import { PIPELINE, STATUS_LABEL, statusTone } from "@/lib/labels";
 import type { DashboardJSON } from "@/lib/types";
+import { AttendanceStrip } from "./AttendanceView";
 import { DueChip, PriorityPill, Skeleton, Toast } from "./ui";
 
 export function Dashboard() {
@@ -71,6 +72,7 @@ export function Dashboard() {
         <h1 className="font-display text-4xl tracking-tight">{data.greeting}</h1>
         <p className="mt-1 text-sm text-mute">Times are in Pakistan. Follow-ups come first.</p>
       </header>
+      <AttendanceStrip />
 
       <section data-testid="followups" className="card overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">

@@ -18,6 +18,7 @@ export function useCurrentUser() {
 const links = [
   { href: "/", label: "Home" },
   { href: "/leads", label: "Leads" },
+  { href: "/attendance", label: "Attendance" },
   { href: "/team", label: "Team", admin: true },
 ];
 
@@ -76,11 +77,11 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
         <main className="min-w-0 px-4 pb-28 pt-5 md:pl-[272px] md:pr-8 md:pb-12 md:pt-8">{children}</main>
 
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur md:hidden">
-          <div className={`grid pb-[env(safe-area-inset-bottom)] ${items.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+          <div className={`grid pb-[env(safe-area-inset-bottom)] ${items.length >= 4 ? "grid-cols-4" : items.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
             {items.map((link) => {
               const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
               return (
-                <Link key={link.href} href={link.href} className={`px-3 py-3 text-center text-sm font-medium ${active ? "text-pine" : "text-mute"}`}>
+                <Link key={link.href} href={link.href} className={`px-1 py-3 text-center font-medium ${items.length >= 4 ? "text-xs" : "text-sm"} ${active ? "text-pine" : "text-mute"}`}>
                   {link.label}
                 </Link>
               );

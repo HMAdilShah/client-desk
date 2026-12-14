@@ -56,8 +56,25 @@ model User {
   role         Role
   createdAt    DateTime   @default(now())
   sessions     Session[]
-  assigned     Lead[]     @relation("Assignee")
+  assigned     Lead[]       @relation("Assignee")
   activities   Activity[]
+  attendance   Attendance[]
+}
+
+model Attendance {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workDate   DateTime  @db.Date
+  checkInAt  DateTime?
+  checkOutAt DateTime?
+  voiceMime  String    @default("")
+  voiceData  Bytes?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([userId, workDate])
+  @@index([workDate])
 }
 
 model Session {
