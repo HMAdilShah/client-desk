@@ -23,6 +23,7 @@ type Board = {
   mine: AttendanceJSON | null;
   team: AttendanceJSON[];
   history: AttendanceJSON[];
+  pay: { userId: string; name: string; monthlySalary: number; workingDays: number; paidHours: number; earned: number }[];
 };
 
 export function AttendanceStrip() {
@@ -120,9 +121,6 @@ export function AttendanceView() {
       <header className="mb-6">
         <p className="text-sm text-mute">{formatDateOnly(board.today)}</p>
         <h1 className="font-display text-4xl tracking-tight">Attendance</h1>
-        <p className="mt-1 max-w-xl text-sm text-mute">
-          Check in when you start, check out when you stop, then leave a short voice note about what you worked on.
-        </p>
       </header>
 
       <section className="card p-5">
@@ -138,9 +136,6 @@ export function AttendanceView() {
           <button type="button" className="btn btn-primary" disabled={Boolean(inAt) || busy === "in"} onClick={() => run("/api/attendance", "in")}>
             {busy === "in" ? "Checking in…" : "Check in"}
           </button>
-          <button type="button" className="btn btn-ghost" disabled={!inAt || Boolean(outAt) || busy === "out"} onClick={() => run("/api/attendance/checkout", "out")}>
-            {busy === "out" ? "Checking out…" : "Check out"}
-          </button>
         </div>
         {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
       </section>
@@ -152,6 +147,21 @@ export function AttendanceView() {
         canPlay={Boolean(mine?.hasVoice && mine.id && (me.role === "ADMIN" || mine.userId === me.id))}
         onSaved={load}
       />
+
+      <section className="mt-4 card p-5">
+        <h2 className="font-display text-2xl">This month</h2>
+        <ul className="mt-4 divide-y divide-line">
+          {(board.pay || []).map((row) => (
+            <li key={row.userId} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+              <div>
+                {me.role === "ADMIN" ? <p className="font-medium">{row.name}</p> : null}
+                <p className="text-sm text-mute">{row.paidHours} / {row.workingDays * 9} h</p>
+              </div>
+              <p className="font-display text-2xl tabular-nums">Rs {row.earned.toLocaleString("en-PK")}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="mt-4 card p-5">
         <h2 className="font-display text-2xl">{me.role === "ADMIN" ? "Team today" : "Your attendance"}</h2>

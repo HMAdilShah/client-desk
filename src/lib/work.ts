@@ -1,18 +1,20 @@
 import { HttpError, type SessionUser } from "./auth";
-import { addDays, dateOnlyToDate, dateToISODate, karachiDate } from "./dates";
+import { dateOnlyToDate, dateToISODate, karachiDate } from "./dates";
 import { prisma } from "./db";
 
-export async function listWorkReports(actor: SessionUser) {
+export async function listWorkReports(actor: SessionUser, month?: string) {
   if (actor.role === "CLIENT") throw new HttpError(403, "Clients do not file studio reports");
-  const from = dateOnlyToDate(addDays(karachiDate(), -30));
+  const value = month && /^\d{4}-\d{2}$/.test(month) ? month : karachiDate().slice(0, 7);
+  const [year, mon] = value.split("-").map(Number);
+  const next = mon === 12 ? `${year + 1}-01-01` : `${year}-${String(mon + 1).padStart(2, "0")}-01`;
   const rows = await prisma.workReport.findMany({
     where: {
-      workDate: { gte: from },
+      workDate: { gte: dateOnlyToDate(`${value}-01`), lt: dateOnlyToDate(next) },
       ...(actor.role === "ADMIN" ? {} : { userId: actor.id }),
     },
     orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
     include: {
-      user: { select: { id: true, name: true } },
+      user: { select: { id: true, name: true, duty: true } },
       project: { select: { id: true, name: true } },
     },
   });
@@ -20,6 +22,7 @@ export async function listWorkReports(actor: SessionUser) {
     id: row.id,
     userId: row.user.id,
     name: row.user.name,
+    duty: row.user.duty,
     projectId: row.project?.id ?? null,
     projectName: row.project?.name ?? "",
     workDate: dateToISODate(row.workDate),
@@ -69,6 +72,14 @@ export async function saveWorkReport(
     await prisma.workReport.update({ where: { id: existing.id }, data: { body: body || existing.body, ...voiceData } });
   } else {
     await prisma.workReport.create({ data: { userId: actor.id, projectId, workDate, body, ...voiceData } });
+  }
+  if (dateToISODate(workDate) === karachiDate()) {
+    const day = await prisma.attendance.findUnique({
+      where: { userId_workDate: { userId: actor.id, workDate } },
+    });
+    if (day?.checkInAt && !day.checkOutAt) {
+      await prisma.attendance.update({ where: { id: day.id }, data: { checkOutAt: new Date() } });
+    }
   }
   return listWorkReports(actor);
 }

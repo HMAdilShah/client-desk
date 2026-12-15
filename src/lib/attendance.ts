@@ -109,7 +109,57 @@ export async function attendanceBoard(actor: SessionUser) {
     mine: team.find((person) => person.userId === actor.id) ?? null,
     team,
     history,
+    pay: await monthPay(actor, today.slice(0, 7)),
   };
+}
+
+function isSunday(iso: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Karachi", weekday: "short" }).format(new Date(`${iso}T12:00:00+05:00`)) === "Sun";
+}
+
+function monthDates(month: string) {
+  const [year, mon] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  const dates: string[] = [];
+  for (let day = 1; day <= last; day += 1) dates.push(`${month}-${String(day).padStart(2, "0")}`);
+  return dates;
+}
+
+async function monthPay(actor: SessionUser, month: string) {
+  const dates = monthDates(month);
+  const workingDays = dates.filter((day) => !isSunday(day)).length;
+  const capacityMinutes = workingDays * 9 * 60;
+  const people = await prisma.user.findMany({
+    where: actor.role === "ADMIN" ? { role: { in: ["ADMIN", "MEMBER"] } } : { id: actor.id },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, monthlySalary: true },
+  });
+  const rows = await prisma.attendance.findMany({
+    where: {
+      userId: { in: people.map((person) => person.id) },
+      workDate: { gte: dateOnlyToDate(dates[0]), lte: dateOnlyToDate(dates[dates.length - 1]) },
+    },
+    select: { userId: true, workDate: true, checkInAt: true, checkOutAt: true },
+  });
+  return people.map((person) => {
+    let paidMinutes = 0;
+    for (const row of rows) {
+      if (row.userId !== person.id || !row.checkInAt || !row.checkOutAt) continue;
+      const day = dateToISODate(row.workDate);
+      if (isSunday(day)) continue;
+      const minutes = Math.max(0, Math.round((row.checkOutAt.getTime() - row.checkInAt.getTime()) / 60000));
+      paidMinutes += Math.min(9 * 60, minutes);
+    }
+    const earned = capacityMinutes ? Math.round((person.monthlySalary * paidMinutes) / capacityMinutes) : 0;
+    return {
+      userId: person.id,
+      name: person.name,
+      monthlySalary: person.monthlySalary,
+      workingDays,
+      paidHours: Math.round((paidMinutes / 60) * 10) / 10,
+      earned,
+    };
+  });
 }
 
 export async function checkIn(actor: SessionUser) {

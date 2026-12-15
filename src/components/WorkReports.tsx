@@ -11,6 +11,7 @@ type Report = {
   name: string;
   projectId: string | null;
   projectName: string;
+  duty: "ALL" | "OUTREACH" | "DELIVERY";
   workDate: string;
   body: string;
   hasVoice: boolean;
@@ -18,7 +19,7 @@ type Report = {
 
 type Project = { id: string; name: string };
 
-export function WorkReports({ projectId }: { projectId?: string }) {
+export function WorkReports({ projectId, month }: { projectId?: string; month?: string }) {
   const me = useCurrentUser();
   const [reports, setReports] = useState<Report[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -33,8 +34,10 @@ export function WorkReports({ projectId }: { projectId?: string }) {
   const timer = useRef<number | null>(null);
   const blob = useRef<Blob | null>(null);
 
+  const period = month || karachiDate().slice(0, 7);
+
   async function load() {
-    const data = await api<{ reports: Report[] }>("/api/work");
+    const data = await api<{ reports: Report[] }>(`/api/work?month=${period}`);
     setReports(projectId ? data.reports.filter((row) => row.projectId === projectId) : data.reports);
   }
 
@@ -45,7 +48,7 @@ export function WorkReports({ projectId }: { projectId?: string }) {
         .then((data) => setProjects(data.projects))
         .catch(() => setProjects([]));
     }
-  }, [projectId]);
+  }, [projectId, period]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -66,7 +69,7 @@ export function WorkReports({ projectId }: { projectId?: string }) {
         method: "POST",
         body: JSON.stringify({ body, projectId: projectId || chosen || null, workDate: karachiDate(), audioBase64, mimeType }),
       });
-      setReports(projectId ? data.reports.filter((row) => row.projectId === projectId) : data.reports);
+      setReports(projectId ? data.reports.filter((row) => row.projectId === projectId) : data.reports.filter((row) => row.workDate.startsWith(period)));
       setBody("");
       setPreview(null);
       setPhase("idle");
@@ -153,22 +156,42 @@ export function WorkReports({ projectId }: { projectId?: string }) {
         <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save today's report"}</button>
       </form>
       {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
-      <ul className="mt-5 divide-y divide-line">
-        {(reports || []).map((row) => (
-          <li key={row.id} className="py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-mute">
-              {me.role === "ADMIN" ? `${row.name} · ` : ""}
-              {formatDateOnly(row.workDate)}
-              {row.projectName ? ` · ${row.projectName}` : ""}
-            </p>
-            {row.body ? <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{row.body}</p> : null}
-            {row.hasVoice && (me.role === "ADMIN" || row.userId === me.id) ? (
-              <audio controls preload="none" src={`/api/work/${row.id}/voice`} className="mt-2 w-full" />
-            ) : null}
-          </li>
+      <div className="mt-5 space-y-6">
+        {grouped(reports || [], me.role === "ADMIN" && !projectId).map((group) => (
+          <section key={group.name}>
+            {me.role === "ADMIN" && !projectId ? <h3 className="font-display text-xl">{group.name}</h3> : null}
+            <ul className="divide-y divide-line">
+              {group.rows.map((row) => (
+                <li key={row.id} className="py-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-mute">
+                    {formatDateOnly(row.workDate)}
+                    {row.projectName ? ` · ${row.projectName}` : ""}
+                  </p>
+                  {row.body ? <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{row.body}</p> : null}
+                  {row.hasVoice && (me.role === "ADMIN" || row.userId === me.id) ? (
+                    <audio controls preload="none" src={`/api/work/${row.id}/voice`} className="mt-2 w-full" />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-        {reports && reports.length === 0 ? <li className="py-3 text-sm text-mute">No reports in the last 30 days.</li> : null}
-      </ul>
+        {reports && reports.length === 0 ? <p className="text-sm text-mute">No reports.</p> : null}
+      </div>
     </section>
   );
+}
+
+function grouped(rows: Report[], byPerson: boolean) {
+  if (!byPerson) return [{ name: "", rows }];
+  const order: string[] = [];
+  const map = new Map<string, Report[]>();
+  for (const row of rows) {
+    if (!map.has(row.userId)) {
+      map.set(row.userId, []);
+      order.push(row.userId);
+    }
+    map.get(row.userId)?.push(row);
+  }
+  return order.map((id) => ({ name: map.get(id)?.[0]?.name || "", rows: map.get(id) || [] }));
 }

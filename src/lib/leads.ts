@@ -629,6 +629,7 @@ export async function listPeople(): Promise<PersonJSON[]> {
     role: user.role,
     duty: user.duty,
     receivesNewLeads: user.receivesNewLeads,
+    monthlySalary: user.monthlySalary,
     createdAt: user.createdAt.toISOString(),
   }));
 }
@@ -672,6 +673,7 @@ export async function createMember(input: {
     role: user.role,
     duty: user.duty,
     receivesNewLeads: user.receivesNewLeads,
+    monthlySalary: user.monthlySalary,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -718,6 +720,12 @@ async function shareOpenLeads(userId: string) {
   });
   const blank = leads.filter((lead) => !lead.assigneeId).map((lead) => lead.id);
   if (blank.length) await prisma.lead.updateMany({ where: { id: { in: blank } }, data: { assigneeId: userId } });
+}
+
+export async function setMonthlySalary(id: string, monthlySalary: number) {
+  const person = await prisma.user.findUnique({ where: { id } });
+  if (!person || person.role === "CLIENT") throw new HttpError(400, "Set pay for a team member");
+  await prisma.user.update({ where: { id }, data: { monthlySalary } });
 }
 
 export async function toggleNewLeads(userId: string) {

@@ -49,6 +49,7 @@ export type PersonJSON = {
   role: "ADMIN" | "MEMBER" | "CLIENT";
   duty: "ALL" | "OUTREACH" | "DELIVERY";
   receivesNewLeads: boolean;
+  monthlySalary: number;
   createdAt: string;
 };
 

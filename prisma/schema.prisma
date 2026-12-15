@@ -74,6 +74,7 @@ model User {
   role             Role
   duty             Duty     @default(ALL)
   receivesNewLeads Boolean  @default(false)
+  monthlySalary    Int      @default(0)
   createdAt        DateTime @default(now())
   sessions     Session[]
   assigned     Lead[]       @relation("Assignee")

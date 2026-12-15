@@ -6,10 +6,11 @@ import { bad, fail } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const user = await requireTeam();
-    return NextResponse.json({ reports: await listWorkReports(user) });
+    const month = new URL(req.url).searchParams.get("month") || undefined;
+    return NextResponse.json({ reports: await listWorkReports(user, month) });
   } catch (error) {
     return fail(error);
   }

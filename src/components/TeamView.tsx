@@ -110,6 +110,26 @@ export function TeamView() {
               <div>
                 <p className="font-medium">{person.name}</p>
                 <p className="text-sm text-mute">{person.email}</p>
+                <label className="mt-2 flex items-center gap-2 text-sm">
+                  <span className="text-mute">Monthly salary</span>
+                  <input
+                    className="field w-32 py-1.5"
+                    type="number"
+                    min={0}
+                    defaultValue={person.monthlySalary || ""}
+                    onBlur={async (event) => {
+                      const monthlySalary = Math.max(0, Math.round(Number(event.target.value) || 0));
+                      if (monthlySalary === person.monthlySalary) return;
+                      setError("");
+                      try {
+                        await api(`/api/team/${person.id}`, { method: "PATCH", body: JSON.stringify({ monthlySalary }) });
+                        await load();
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Could not save the salary");
+                      }
+                    }}
+                  />
+                </label>
               </div>
               <div className="flex items-center gap-2">
                 {person.role === "ADMIN" || person.duty === "OUTREACH" || person.receivesNewLeads ? (
