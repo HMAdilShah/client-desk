@@ -127,6 +127,19 @@ export type LinkedInIdeaJSON = {
   prompt: string;
 };
 
+export type DailyLinkedInPostJSON = {
+  id: string;
+  dateKey: string;
+  topic: string;
+  competitorAngle: string | null;
+  content: string;
+  trendSource: string | null;
+  status: "draft" | "posted";
+  postedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type DayMetricsJSON = {
   date: string;
   dateLabel: string;
@@ -214,6 +227,7 @@ export type FounderDashboardJSON = {
   linkedin: {
     profileUrl: string;
     ideas: LinkedInIdeaJSON[];
+    post: DailyLinkedInPostJSON | null;
   };
   taskCounts: {
     today: number;

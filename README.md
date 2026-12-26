@@ -305,6 +305,10 @@ Authorization: Bearer YOUR_INGEST_TOKEN
 
 The route dedupes on `demoUrl`. Send one object, an array, or `{ "items": [ ... ] }`.
 
+### POST /api/founder/linkedin-post
+
+The daily LinkedIn drafter can upsert today's ready post with the same bearer token. `dateKey` defaults to today's Pakistan date. Admin session `PATCH` can mark `status: "posted"`, which also checks off today's Daily LinkedIn Post todo.
+
 ```bash
 curl -s -X POST "$APP_URL/api/founder/demo-outreach" \
   -H "Authorization: Bearer $INGEST_TOKEN" \

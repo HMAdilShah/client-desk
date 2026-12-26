@@ -24,6 +24,7 @@ import {
 import { ensureFounderSchema } from "./founder-schema";
 import { PRIORITY_LABEL, STATUS_LABEL, TERMINAL, hasDirectContact } from "./labels";
 import { LINKEDIN_PROFILE_URL, linkedInIdeasForDate } from "./linkedin-ideas";
+import { getTodayLinkedInPost } from "./linkedin-post";
 import type {
   DayMetricsJSON,
   FounderDashboardJSON,
@@ -391,7 +392,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
   const todayBounds = karachiDayBounds(today);
   const rangeStart = previousBounds.start < todayBounds.start ? previousBounds.start : todayBounds.start;
 
-  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, dailyTemplates] = await Promise.all([
+  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, dailyTemplates, linkedinPost] = await Promise.all([
     prisma.founderTodo.findMany({
       where: { ownerId: actor.id },
       include: todoInclude,
@@ -448,6 +449,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     }),
     listDemoOutreach(actor.id),
     listDailyTemplates(actor),
+    getTodayLinkedInPost(),
   ]);
 
   const todoJSON = sortTodos(todos.map((row) => toTodoJSON(row, today)));
@@ -512,6 +514,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     linkedin: {
       profileUrl: LINKEDIN_PROFILE_URL,
       ideas: linkedInIdeasForDate(today),
+      post: linkedinPost,
     },
     taskCounts: {
       today: todoJSON.filter((todo) => todo.dueDate === today).length,

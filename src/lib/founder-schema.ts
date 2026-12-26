@@ -166,6 +166,24 @@ export async function ensureFounderSchema() {
         EXCEPTION WHEN duplicate_object THEN NULL;
         END $$;
       `);
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "DailyLinkedInPost" (
+          "id" TEXT NOT NULL,
+          "dateKey" TEXT NOT NULL,
+          "topic" TEXT NOT NULL,
+          "competitorAngle" TEXT,
+          "content" TEXT NOT NULL,
+          "trendSource" TEXT,
+          "status" TEXT NOT NULL DEFAULT 'draft',
+          "postedAt" TIMESTAMP(3),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL,
+          CONSTRAINT "DailyLinkedInPost_pkey" PRIMARY KEY ("id")
+        );
+      `);
+      await prisma.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "DailyLinkedInPost_dateKey_key" ON "DailyLinkedInPost"("dateKey");`,
+      );
     })().catch((error) => {
       ready = null;
       throw error;

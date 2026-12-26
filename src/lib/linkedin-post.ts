@@ -1,0 +1,105 @@
+import { HttpError } from "./auth";
+import { dateOnlyToDate, isISODate, karachiDate } from "./dates";
+import { prisma } from "./db";
+import type { DailyLinkedInPostJSON } from "./types";
+
+export type LinkedInPostWrite = {
+  dateKey?: string;
+  topic?: string;
+  competitorAngle?: string | null;
+  content?: string;
+  trendSource?: string | null;
+  status?: string;
+};
+
+function parseStatus(value: string | undefined, fallback: "draft" | "posted" = "draft"): "draft" | "posted" {
+  const raw = (value || fallback).trim().toLowerCase();
+  if (raw === "draft" || raw === "posted") return raw;
+  throw new HttpError(400, "Status must be draft or posted");
+}
+
+function toJSON(row: {
+  id: string;
+  dateKey: string;
+  topic: string;
+  competitorAngle: string | null;
+  content: string;
+  trendSource: string | null;
+  status: string;
+  postedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): DailyLinkedInPostJSON {
+  return {
+    id: row.id,
+    dateKey: row.dateKey,
+    topic: row.topic,
+    competitorAngle: row.competitorAngle,
+    content: row.content,
+    trendSource: row.trendSource,
+    status: row.status === "posted" ? "posted" : "draft",
+    postedAt: row.postedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function cleanDateKey(value: string | undefined) {
+  const dateKey = (value || karachiDate()).trim();
+  if (!isISODate(dateKey)) throw new HttpError(400, "Use a YYYY-MM-DD date");
+  return dateKey;
+}
+
+export async function getTodayLinkedInPost(): Promise<DailyLinkedInPostJSON | null> {
+  const row = await prisma.dailyLinkedInPost.findUnique({ where: { dateKey: karachiDate() } });
+  return row ? toJSON(row) : null;
+}
+
+export async function upsertLinkedInPost(input: LinkedInPostWrite): Promise<DailyLinkedInPostJSON> {
+  const dateKey = cleanDateKey(input.dateKey);
+  const topic = (input.topic || "").trim();
+  const content = (input.content || "").trim();
+  if (!topic) throw new HttpError(400, "Write the topic");
+  if (!content) throw new HttpError(400, "Write the LinkedIn post");
+  if (topic.length > 240) throw new HttpError(400, "Keep the topic under 240 characters");
+  if (content.length > 8000) throw new HttpError(400, "Keep the post under 8000 characters");
+  const status = parseStatus(input.status);
+  const competitorAngle = input.competitorAngle?.trim() || null;
+  const trendSource = input.trendSource?.trim() || null;
+  const postedAt = status === "posted" ? new Date() : null;
+  const row = await prisma.dailyLinkedInPost.upsert({
+    where: { dateKey },
+    create: { dateKey, topic, competitorAngle, content, trendSource, status, postedAt },
+    update: { topic, competitorAngle, content, trendSource, status, postedAt: status === "posted" ? postedAt : null },
+  });
+  if (status === "posted") await markLinkedInTodoDone(dateKey);
+  return toJSON(row);
+}
+
+export async function patchLinkedInPost(input: LinkedInPostWrite): Promise<DailyLinkedInPostJSON> {
+  const dateKey = cleanDateKey(input.dateKey);
+  const current = await prisma.dailyLinkedInPost.findUnique({ where: { dateKey } });
+  if (!current) throw new HttpError(404, "No LinkedIn post is saved for that day");
+  const status = input.status !== undefined ? parseStatus(input.status, current.status === "posted" ? "posted" : "draft") : undefined;
+  const row = await prisma.dailyLinkedInPost.update({
+    where: { dateKey },
+    data: {
+      topic: input.topic !== undefined ? input.topic.trim() || current.topic : undefined,
+      competitorAngle: input.competitorAngle !== undefined ? input.competitorAngle?.trim() || null : undefined,
+      content: input.content !== undefined ? input.content.trim() || current.content : undefined,
+      trendSource: input.trendSource !== undefined ? input.trendSource?.trim() || null : undefined,
+      status,
+      postedAt: status === "posted" ? current.postedAt ?? new Date() : status === "draft" ? null : undefined,
+    },
+  });
+  if (row.status === "posted") await markLinkedInTodoDone(dateKey);
+  return toJSON(row);
+}
+
+async function markLinkedInTodoDone(dateKey: string) {
+  const dueDate = dateOnlyToDate(dateKey);
+  await prisma.founderTodo.updateMany({
+    where: { routineKey: "linkedin-post", routineDate: dueDate, status: { not: "DONE" } },
+    data: { status: "DONE", completedAt: new Date() },
+  });
+}

@@ -349,3 +349,16 @@ model DailyTaskTemplate {
   @@unique([ownerId, key])
   @@index([ownerId, active])
 }
+
+model DailyLinkedInPost {
+  id              String    @id @default(cuid())
+  dateKey         String    @unique
+  topic           String
+  competitorAngle String?
+  content         String
+  trendSource     String?
+  status          String    @default("draft")
+  postedAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}

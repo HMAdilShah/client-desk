@@ -327,7 +327,22 @@ export function FounderDashboard() {
           <OutreachStrip data={data} />
         </div>
         <div className="xl:col-span-2 space-y-4">
-          <LinkedInHelper data={data} busy={busy} onDone={(todo) => patchTodo(todo.id, { status: "DONE" }, "LinkedIn post marked done")} />
+          <LinkedInHelper
+            data={data}
+            busy={busy}
+            onDone={(todo) => patchTodo(todo.id, { status: "DONE" }, "LinkedIn post marked done")}
+            onPosted={async () => {
+              setBusy("linkedin-posted");
+              try {
+                await api("/api/founder/linkedin-post", { method: "PATCH", body: JSON.stringify({ status: "posted" }) });
+                await refresh("LinkedIn post marked posted");
+              } catch (err) {
+                notify(err instanceof Error ? err.message : "Could not mark the post");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
           <TradingChecklist
             todos={data.tradingTodos.filter((todo) => todo.dueDate === data.today || todo.carriedOver)}
             busy={busy}
@@ -781,32 +796,65 @@ function LinkedInHelper({
   data,
   busy,
   onDone,
+  onPosted,
 }: {
   data: FounderDashboardJSON;
   busy: string | null;
   onDone: (todo: FounderTodoJSON) => void;
+  onPosted: () => Promise<void>;
 }) {
   const todo = data.todos.find((item) => item.routineKey === "linkedin-post" && (item.dueDate === data.today || item.carriedOver) && item.status !== "DONE")
     ?? data.todos.find((item) => item.routineKey === "linkedin-post" && item.dueDate === data.today);
+  const post = data.linkedin.post;
   return (
     <section className="card p-5">
       <h2 className="font-display text-2xl">Daily LinkedIn Post</h2>
-      <p className="mt-1 text-sm text-mute">Draft from your Flutter portfolio or a current mobile/AI trend, post, then mark done.</p>
-      <a className="mt-3 inline-block text-sm font-medium text-pine hover:underline" href={data.linkedin.profileUrl} target="_blank" rel="noreferrer">
-        Open LinkedIn profile
+      <p className="mt-1 text-sm text-mute">
+        {post ? "Copy today's ready post, publish it, then mark it posted." : "Draft from your Flutter portfolio or a current mobile/AI trend, post, then mark done."}
+      </p>
+      <a className="btn btn-ghost mt-3 px-3 py-1.5 text-xs" href={data.linkedin.profileUrl} target="_blank" rel="noreferrer">
+        Open LinkedIn
       </a>
-      <ul className="mt-4 space-y-3">
-        {data.linkedin.ideas.map((idea) => (
-          <li key={idea.title} className="rounded-xl border border-line px-3 py-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-sm font-medium">{idea.title}</p>
-              <CopyButton value={idea.prompt} label="Copy prompt" />
+      {post ? (
+        <div className="mt-4 rounded-xl border border-line px-3 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium">{post.topic}</p>
+              {post.competitorAngle ? <p className="mt-1 text-sm text-mute">{post.competitorAngle}</p> : null}
+              {post.trendSource ? (
+                <a className="mt-1 inline-block text-xs text-pine hover:underline" href={post.trendSource} target="_blank" rel="noreferrer">
+                  Trend source
+                </a>
+              ) : null}
             </div>
-            <p className="mt-1 text-sm leading-6 text-mute">{idea.prompt}</p>
-          </li>
-        ))}
-      </ul>
-      {todo ? (
+            <CopyButton value={post.content} label="Copy Post" />
+          </div>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{post.content}</p>
+          <p className="mt-2 text-xs text-mute">{post.status === "posted" ? "Posted" : "Draft"}</p>
+        </div>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {data.linkedin.ideas.map((idea) => (
+            <li key={idea.title} className="rounded-xl border border-line px-3 py-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="text-sm font-medium">{idea.title}</p>
+                <CopyButton value={idea.prompt} label="Copy prompt" />
+              </div>
+              <p className="mt-1 text-sm leading-6 text-mute">{idea.prompt}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {post ? (
+        <button
+          type="button"
+          className="btn btn-primary mt-4"
+          disabled={busy === "linkedin-posted" || post.status === "posted"}
+          onClick={() => onPosted()}
+        >
+          {post.status === "posted" ? "Today's LinkedIn post is done" : "Mark Posted / Done"}
+        </button>
+      ) : todo ? (
         <button
           type="button"
           className="btn btn-primary mt-4"
