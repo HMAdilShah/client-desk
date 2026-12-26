@@ -66,6 +66,26 @@ enum LeadStatus {
   NOT_A_FIT
 }
 
+enum TodoCategory {
+  TRADING
+  OUTREACH
+  TEAM
+  AGENCY
+  GENERAL
+}
+
+enum TodoPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TodoStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
 model User {
   id           String     @id @default(cuid())
   email        String     @unique
@@ -84,6 +104,10 @@ model User {
   access       ProjectAccess[]
   requests     ProjectRequest[]
   workReports  WorkReport[]
+  founderTodos FounderTodo[]    @relation("TodoOwner")
+  linkedTodos  FounderTodo[]    @relation("TodoLinked")
+  reviewsGiven ReportReview[]   @relation("Reviewer")
+  reviewsGot   ReportReview[]   @relation("ReviewSubject")
 }
 
 model Project {
@@ -244,4 +268,42 @@ model Activity {
 
   @@index([leadId, createdAt])
   @@index([createdAt])
+}
+
+model FounderTodo {
+  id           String       @id @default(cuid())
+  ownerId      String
+  owner        User         @relation("TodoOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  title        String
+  detail       String       @default("")
+  category     TodoCategory @default(GENERAL)
+  priority     TodoPriority @default(MEDIUM)
+  status       TodoStatus   @default(PENDING)
+  dueDate      DateTime?    @db.Date
+  linkedUserId String?
+  linkedUser   User?        @relation("TodoLinked", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  routineKey   String?
+  routineDate  DateTime?    @db.Date
+  completedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([ownerId, routineKey, routineDate])
+  @@index([ownerId, status])
+  @@index([ownerId, dueDate])
+  @@index([linkedUserId])
+}
+
+model ReportReview {
+  id         String   @id @default(cuid())
+  reviewerId String
+  reviewer   User     @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  subjectId  String
+  subject    User     @relation("ReviewSubject", fields: [subjectId], references: [id], onDelete: Cascade)
+  workDate   DateTime @db.Date
+  note       String   @default("")
+  reviewedAt DateTime @default(now())
+
+  @@unique([reviewerId, subjectId, workDate])
+  @@index([subjectId, workDate])
 }

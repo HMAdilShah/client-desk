@@ -22,12 +22,13 @@ export function useCurrentUser() {
 }
 
 const links = [
-  { href: "/", label: "Home" },
-  { href: "/leads", label: "Leads" },
-  { href: "/projects", label: "Projects" },
-  { href: "/attendance", label: "Attendance" },
-  { href: "/report", label: "Report" },
-  { href: "/team", label: "Team", admin: true },
+  { href: "/founder", label: "My Dashboard", short: "Mine", admin: true },
+  { href: "/", label: "Home", short: "Home" },
+  { href: "/leads", label: "Leads", short: "Leads" },
+  { href: "/projects", label: "Projects", short: "Work" },
+  { href: "/attendance", label: "Attendance", short: "Attend" },
+  { href: "/report", label: "Report", short: "Report" },
+  { href: "/team", label: "Team", short: "Team", admin: true },
 ];
 
 export function Shell({ user, children }: { user: PublicUser; children: React.ReactNode }) {
@@ -93,15 +94,18 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
           </button>
         </div>
 
-        <main className="min-w-0 px-4 pb-28 pt-5 md:pl-[272px] md:pr-8 md:pb-12 md:pt-8">{children}</main>
+        <main className="min-w-0 px-4 pb-32 pt-5 md:pl-[272px] md:pr-8 md:pb-12 md:pt-8">{children}</main>
 
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur md:hidden">
-          <div className="flex pb-[env(safe-area-inset-bottom)]">
+          <div
+            className="grid pb-[env(safe-area-inset-bottom)]"
+            style={{ gridTemplateColumns: `repeat(${items.length > 5 ? 4 : items.length}, minmax(0, 1fr))` }}
+          >
             {items.map((link) => {
               const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
               return (
-                <Link key={link.href} href={link.href} className={`min-w-0 flex-1 px-1 py-3 text-center text-[11px] font-medium leading-tight ${active ? "text-pine" : "text-mute"}`}>
-                  {link.label}
+                <Link key={link.href} href={link.href} className={`px-1 py-2.5 text-center text-[11px] font-medium leading-tight ${active ? "text-pine" : "text-mute"}`}>
+                  {link.short}
                 </Link>
               );
             })}

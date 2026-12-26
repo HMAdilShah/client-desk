@@ -4,8 +4,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
+    "vercel-build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
     "postinstall": "prisma generate",
+    "lint": "tsc --noEmit",
     "db:migrate": "prisma migrate deploy",
     "db:dev": "prisma migrate dev",
     "seed": "tsx scripts/seed.ts",

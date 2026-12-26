@@ -117,3 +117,33 @@ export function greeting(now = new Date()): string {
   if (hour < 17) return "Good afternoon";
   return "Good evening";
 }
+
+/** 0 = Sunday … 6 = Saturday, using the calendar date itself. */
+export function isoWeekday(isoDate: string): number {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/** Previous studio day, skipping Sunday (Pakistan weekly off). Saturday still counts. */
+export function previousWorkingDay(today = karachiDate()): string {
+  let day = addDays(today, -1);
+  while (isoWeekday(day) === 0) day = addDays(day, -1);
+  return day;
+}
+
+export function karachiDayBounds(isoDate: string): { start: Date; end: Date } {
+  return {
+    start: new Date(`${isoDate}T00:00:00+05:00`),
+    end: new Date(`${addDays(isoDate, 1)}T00:00:00+05:00`),
+  };
+}
+
+export function weekdayLabel(isoDate: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDate}T00:00:00.000Z`));
+}

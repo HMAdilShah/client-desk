@@ -25,3 +25,24 @@ export function isHttpUrl(input: string): boolean {
     return false;
   }
 }
+
+export function whatsAppLink(value: string): string | null {
+  const first = value.split(",")[0]?.trim() || "";
+  const digits = first.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  if (first.startsWith("+") || digits.length >= 10) return `https://wa.me/${digits}`;
+  return null;
+}
+
+export function mailLink(value: string): string | null {
+  const first = value.split(",")[0]?.trim() || "";
+  if (!first.includes("@")) return null;
+  return `mailto:${first}`;
+}
+
+export function telLink(value: string): string | null {
+  const first = value.split(",")[0]?.trim() || "";
+  const digits = first.replace(/[^\d+]/g, "");
+  if (digits.replace(/\D/g, "").length < 7) return null;
+  return `tel:${digits}`;
+}
