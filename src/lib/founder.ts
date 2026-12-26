@@ -11,6 +11,7 @@ import {
   weekdayLabel,
 } from "./dates";
 import { prisma } from "./db";
+import { ensureFounderSchema } from "./founder-schema";
 import { PRIORITY_LABEL, STATUS_LABEL, TERMINAL, hasDirectContact } from "./labels";
 import type {
   DayMetricsJSON,
@@ -96,6 +97,11 @@ function requireFounder(actor: SessionUser) {
   if (actor.role !== "ADMIN") throw new HttpError(403, "Only an admin can open the founder dashboard");
 }
 
+async function readyFounder(actor: SessionUser) {
+  requireFounder(actor);
+  await ensureFounderSchema();
+}
+
 function parseCategory(value: string | undefined, fallback: TodoCategoryKey = "GENERAL"): TodoCategoryKey {
   const key = (value || fallback).trim().toUpperCase().replace(/\s+/g, "_");
   if (key === "TRADING_(EXNESS)" || key === "TRADING_EXNESS") return "TRADING";
@@ -155,7 +161,7 @@ function toTodoJSON(row: {
 const todoInclude = { linkedUser: { select: { id: true, name: true } } } as const;
 
 export async function listFounderTodos(actor: SessionUser): Promise<FounderTodoJSON[]> {
-  requireFounder(actor);
+  await readyFounder(actor);
   const rows = await prisma.founderTodo.findMany({
     where: { ownerId: actor.id },
     include: todoInclude,
@@ -196,7 +202,7 @@ async function assertLinkedUser(id: string | null | undefined) {
 }
 
 export async function createFounderTodo(actor: SessionUser, input: TodoWrite): Promise<FounderTodoJSON> {
-  requireFounder(actor);
+  await readyFounder(actor);
   const title = (input.title || "").trim();
   if (!title) throw new HttpError(400, "Write the task");
   if (title.length > 240) throw new HttpError(400, "Keep the title under 240 characters");
@@ -221,7 +227,7 @@ export async function createFounderTodo(actor: SessionUser, input: TodoWrite): P
 }
 
 export async function updateFounderTodo(actor: SessionUser, id: string, input: TodoWrite): Promise<FounderTodoJSON> {
-  requireFounder(actor);
+  await readyFounder(actor);
   const current = await prisma.founderTodo.findFirst({ where: { id, ownerId: actor.id } });
   if (!current) throw new HttpError(404, "That task is gone");
   const data: {
@@ -258,14 +264,14 @@ export async function updateFounderTodo(actor: SessionUser, id: string, input: T
 }
 
 export async function deleteFounderTodo(actor: SessionUser, id: string): Promise<void> {
-  requireFounder(actor);
+  await readyFounder(actor);
   const current = await prisma.founderTodo.findFirst({ where: { id, ownerId: actor.id }, select: { id: true } });
   if (!current) throw new HttpError(404, "That task is gone");
   await prisma.founderTodo.delete({ where: { id } });
 }
 
 export async function loadTodayRoutine(actor: SessionUser): Promise<{ added: number; skipped: number; todos: FounderTodoJSON[] }> {
-  requireFounder(actor);
+  await readyFounder(actor);
   const today = karachiDate();
   const dueDate = dateOnlyToDate(today);
   let added = 0;
@@ -301,7 +307,7 @@ export async function markReportReviewed(
   actor: SessionUser,
   input: { subjectId: string; workDate: string; note?: string },
 ) {
-  requireFounder(actor);
+  await readyFounder(actor);
   const person = await prisma.user.findFirst({
     where: { id: input.subjectId, role: { in: ["ADMIN", "MEMBER"] } },
     select: { id: true },
@@ -447,7 +453,7 @@ function matchesAzam(person: { name: string; email: string }) {
 }
 
 export async function founderDashboard(actor: SessionUser): Promise<FounderDashboardJSON> {
-  requireFounder(actor);
+  await readyFounder(actor);
   const today = karachiDate();
   const previous = previousWorkingDay(today);
   const previousBounds = karachiDayBounds(previous);

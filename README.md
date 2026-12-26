@@ -88,7 +88,7 @@ Generate `INGEST_TOKEN` and `SESSION_SECRET` with `openssl rand -base64 32`. Do 
 
 ### 3. Deploy
 
-Push this repository. Vercel builds and deploys it. The `vercel-build` script runs `prisma migrate deploy` before `next build`, so new tables are created automatically when `DATABASE_URL` is set. The migrations only add tables and columns. They do not delete existing leads, users, or reports. If a deploy ever skips that step, run the migrate command below before you try to sign in.
+Push this repository. Vercel builds and deploys it. The `vercel-build` script tries `prisma migrate deploy` before `next build`. If that migrate step fails, the build still continues, and the first admin visit to My Dashboard creates the new tables. The migrations only add tables and columns. They do not delete existing leads, users, or reports. After a merge, confirm the Vercel production deployment finished; the live site keeps the previous build until that deploy succeeds.
 
 ### 4. Run the migrations
 
