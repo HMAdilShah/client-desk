@@ -108,6 +108,8 @@ model User {
   linkedTodos  FounderTodo[]    @relation("TodoLinked")
   reviewsGiven ReportReview[]   @relation("Reviewer")
   reviewsGot   ReportReview[]   @relation("ReviewSubject")
+  demoOutreach DemoOutreach[]
+  dailyTemplates DailyTaskTemplate[]
 }
 
 model Project {
@@ -287,6 +289,7 @@ model FounderTodo {
   completedAt  DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
+  demoOutreach DemoOutreach?
 
   @@unique([ownerId, routineKey, routineDate])
   @@index([ownerId, status])
@@ -306,4 +309,56 @@ model ReportReview {
 
   @@unique([reviewerId, subjectId, workDate])
   @@index([subjectId, workDate])
+}
+
+model DemoOutreach {
+  id              String     @id @default(cuid())
+  ownerId         String
+  owner           User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  businessName    String
+  businessArea    String     @default("")
+  category        String     @default("")
+  demoUrl         String     @unique
+  contactPhone    String     @default("")
+  contactEmail    String     @default("")
+  outreachMessage String     @default("")
+  status          TodoStatus @default(PENDING)
+  completedAt     DateTime?
+  todoId          String?    @unique
+  todo            FounderTodo? @relation(fields: [todoId], references: [id], onDelete: SetNull)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([ownerId, status])
+}
+
+model DailyTaskTemplate {
+  id        String       @id @default(cuid())
+  ownerId   String
+  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  key       String
+  title     String
+  detail    String       @default("")
+  category  TodoCategory @default(GENERAL)
+  priority  TodoPriority @default(MEDIUM)
+  active    Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([ownerId, key])
+  @@index([ownerId, active])
+}
+
+model DailyLinkedInPost {
+  id              String    @id @default(cuid())
+  dateKey         String    @unique
+  topic           String
+  competitorAngle String?
+  content         String
+  trendSource     String?
+  status          String    @default("draft")
+  postedAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }

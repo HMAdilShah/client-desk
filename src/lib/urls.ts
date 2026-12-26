@@ -26,12 +26,39 @@ export function isHttpUrl(input: string): boolean {
   }
 }
 
-export function whatsAppLink(value: string): string | null {
+export function whatsAppDigits(value: string): string | null {
   const first = value.split(",")[0]?.trim() || "";
   const digits = first.replace(/\D/g, "");
   if (digits.length < 8) return null;
-  if (first.startsWith("+") || digits.length >= 10) return `https://wa.me/${digits}`;
+  if (first.startsWith("+") || digits.length >= 10) return digits;
   return null;
+}
+
+export function whatsAppLink(value: string, text?: string): string | null {
+  const digits = whatsAppDigits(value);
+  if (!digits) return null;
+  const base = `https://wa.me/${digits}`;
+  const message = (text || "").trim();
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}
+
+export function normalizeDemoUrl(input: string): string {
+  const raw = input.trim();
+  if (!raw) return "";
+  try {
+    const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const u = new URL(withProto);
+    u.hash = "";
+    u.hostname = u.hostname.toLowerCase();
+    u.protocol = u.protocol.toLowerCase();
+    if (u.pathname.length > 1) {
+      u.pathname = u.pathname.replace(/\/+$/, "");
+      if (!u.pathname.includes(".")) u.pathname += "/";
+    }
+    return u.toString();
+  } catch {
+    return raw;
+  }
 }
 
 export function mailLink(value: string): string | null {

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client-api";
-import { followUpLabel, formatStamp } from "@/lib/dates";
+import { followUpLabel, formatDateOnly, formatStamp } from "@/lib/dates";
 import type {
+  DailyTaskTemplateJSON,
   DayMetricsJSON,
+  DemoOutreachJSON,
   FounderDashboardJSON,
   FounderTodoJSON,
   OutreachLeadJSON,
@@ -14,7 +16,7 @@ import type {
   TodoPriorityKey,
   TodoStatusKey,
 } from "@/lib/types";
-import { DueChip, PriorityPill, Skeleton, Toast } from "./ui";
+import { CopyButton, DueChip, PriorityPill, Skeleton, Toast } from "./ui";
 
 const CATEGORIES: { key: TodoCategoryKey | ""; label: string }[] = [
   { key: "", label: "All categories" },
@@ -49,6 +51,23 @@ const emptyForm = {
   linkedUserId: "",
 };
 
+const emptyOutreach = {
+  businessName: "",
+  businessArea: "",
+  category: "",
+  demoUrl: "",
+  contactPhone: "",
+  contactEmail: "",
+  outreachMessage: "",
+};
+
+const emptyTemplate = {
+  title: "",
+  detail: "",
+  category: "GENERAL" as TodoCategoryKey,
+  priority: "MEDIUM" as TodoPriorityKey,
+};
+
 export function FounderDashboard() {
   const [data, setData] = useState<FounderDashboardJSON | null>(null);
   const [error, setError] = useState("");
@@ -56,6 +75,7 @@ export function FounderDashboard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState<string | null>(null);
+  const [showAllTodos, setShowAllTodos] = useState(false);
   const [filters, setFilters] = useState({
     category: "" as TodoCategoryKey | "",
     priority: "" as TodoPriorityKey | "",
@@ -64,6 +84,9 @@ export function FounderDashboard() {
     linkedUserId: "",
   });
   const [azamDay, setAzamDay] = useState<"previous" | "today" | "both">("both");
+  const [outreachForm, setOutreachForm] = useState(emptyOutreach);
+  const [templateForm, setTemplateForm] = useState(emptyTemplate);
+  const [editingTemplate, setEditingTemplate] = useState<string | null>(null);
 
   async function load() {
     const next = await api<FounderDashboardJSON>("/api/founder");
@@ -88,6 +111,12 @@ export function FounderDashboard() {
   const visibleTodos = useMemo(() => {
     if (!data) return [];
     return data.todos.filter((todo) => {
+      if (!showAllTodos && !filters.dueDate) {
+        const activeToday = todo.dueDate === data.today;
+        const carried = todo.carriedOver;
+        const openUndated = !todo.dueDate && todo.status !== "DONE";
+        if (!activeToday && !carried && !openUndated) return false;
+      }
       if (filters.category && todo.category !== filters.category) return false;
       if (filters.priority && todo.priority !== filters.priority) return false;
       if (filters.status && todo.status !== filters.status) return false;
@@ -96,7 +125,7 @@ export function FounderDashboard() {
       if (filters.linkedUserId && filters.linkedUserId !== "none" && todo.linkedUser?.id !== filters.linkedUserId) return false;
       return true;
     });
-  }, [data, filters]);
+  }, [data, filters, showAllTodos]);
 
   async function saveTodo(event: React.FormEvent) {
     event.preventDefault();
@@ -170,18 +199,6 @@ export function FounderDashboard() {
     }
   }
 
-  async function loadRoutine() {
-    setBusy("routine");
-    try {
-      const result = await api<{ added: number; skipped: number }>("/api/founder/routine", { method: "POST" });
-      await refresh(result.added ? `Added ${result.added} routine task${result.added === 1 ? "" : "s"}` : "Today's routine is already on the list");
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not load the routine");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function markReviewed(subjectId: string, workDate: string) {
     setBusy(`review:${subjectId}:${workDate}`);
     try {
@@ -236,8 +253,7 @@ export function FounderDashboard() {
     );
   }
 
-  const openCount = data.todos.filter((todo) => todo.status !== "DONE").length;
-  const doneCount = data.todos.filter((todo) => todo.status === "DONE").length;
+  const openOutreach = data.demoOutreach.filter((item) => item.status !== "DONE").length;
 
   return (
     <div data-testid="founder-dashboard" className="mx-auto max-w-6xl">
@@ -246,28 +262,89 @@ export function FounderDashboard() {
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Trading, client outreach, Azam&apos;s report, and team actions for today.
+            {data.greeting}. Demo outreach, repeating daily tasks, developer reports, Iqra&apos;s outreach, and LinkedIn for today.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={loadRoutine} disabled={busy === "routine"}>
-          {busy === "routine" ? "Loading…" : "Load Today's Routine"}
-        </button>
+        <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Open tasks" value={openCount} hint={`${doneCount} done`} />
-        <Stat label="Overdue follow-ups" value={data.outreach.overdue.length} hint="On the outreach strip" tone="clay" />
-        <Stat label="Due today" value={data.outreach.dueToday.length} hint="Follow-ups for today" />
-        <Stat label="High-priority leads" value={data.outreach.highPriority.length} hint="Newest with a direct contact" tone="pine" />
+        <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} done today`} />
+        <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" tone="clay" />
+        <Stat label="Open tasks" value={data.taskCounts.open} hint={`${data.todos.length} total on the list`} />
+        <Stat label="Demo outreach left" value={openOutreach} hint={`${data.demoOutreach.length} demo businesses`} tone="pine" />
+      </section>
+
+      <section className="mt-4">
+        <DemoOutreachPanel
+          items={data.demoOutreach}
+          form={outreachForm}
+          busy={busy}
+          onForm={setOutreachForm}
+          onAdd={async (event) => {
+            event.preventDefault();
+            setBusy("outreach-add");
+            try {
+              await api("/api/founder/demo-outreach", { method: "POST", body: JSON.stringify(outreachForm) });
+              setOutreachForm(emptyOutreach);
+              await refresh("Demo outreach added");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not add outreach");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onToggle={async (item) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: item.status === "DONE" ? "PENDING" : "DONE" }),
+              });
+              await refresh(item.status === "DONE" ? "Outreach reopened" : "Marked reached");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not update outreach");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onDelete={async (item) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, { method: "DELETE" });
+              await refresh("Demo outreach removed");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not delete");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
       </section>
 
       <section className="mt-4 grid gap-4 xl:grid-cols-5">
         <div className="xl:col-span-3">
           <OutreachStrip data={data} />
         </div>
-        <div className="xl:col-span-2">
+        <div className="xl:col-span-2 space-y-4">
+          <LinkedInHelper
+            data={data}
+            busy={busy}
+            onDone={(todo) => patchTodo(todo.id, { status: "DONE" }, "LinkedIn post marked done")}
+            onPosted={async () => {
+              setBusy("linkedin-posted");
+              try {
+                await api("/api/founder/linkedin-post", { method: "PATCH", body: JSON.stringify({ status: "posted" }) });
+                await refresh("LinkedIn post marked posted");
+              } catch (err) {
+                notify(err instanceof Error ? err.message : "Could not mark the post");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
           <TradingChecklist
-            todos={data.tradingTodos}
+            todos={data.tradingTodos.filter((todo) => todo.dueDate === data.today || todo.carriedOver)}
             busy={busy}
             onToggle={(todo) =>
               patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
@@ -294,8 +371,14 @@ export function FounderDashboard() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl">Founder todo</h2>
-            <p className="text-sm text-mute">Create, edit, complete, and filter the day&apos;s work.</p>
+            <p className="text-sm text-mute">
+              Today&apos;s repeating tasks appear automatically. Unfinished earlier tasks stay here until you mark them done.
+            </p>
           </div>
+          <label className="flex items-center gap-2 text-sm text-mute">
+            <input type="checkbox" checked={showAllTodos} onChange={(event) => setShowAllTodos(event.target.checked)} />
+            Show all dates
+          </label>
         </div>
         <form onSubmit={saveTodo} className="mt-4 grid gap-3 md:grid-cols-2">
           <label className="md:col-span-2">
@@ -404,6 +487,11 @@ export function FounderDashboard() {
                     <PriorityPill priority={todo.priorityLabel === "Medium" ? "Med" : todo.priorityLabel} />
                     <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">{todo.statusLabel}</span>
                     <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">{todo.categoryLabel}</span>
+                    {todo.carriedOver && todo.carriedFrom ? (
+                      <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-semibold text-clay">
+                        Carried over from {formatDateOnly(todo.carriedFrom)}
+                      </span>
+                    ) : null}
                   </div>
                   {todo.detail ? <p className="mt-1 text-sm text-mute">{todo.detail}</p> : null}
                   <p className="mt-1 text-xs text-mute">
@@ -427,12 +515,84 @@ export function FounderDashboard() {
         </ul>
       </section>
 
+      <section className="mt-4">
+        <DailyTemplatesPanel
+          templates={data.dailyTemplates}
+          form={templateForm}
+          editing={editingTemplate}
+          busy={busy}
+          onForm={setTemplateForm}
+          onEdit={(template) => {
+            setEditingTemplate(template.id);
+            setTemplateForm({
+              title: template.title,
+              detail: template.detail,
+              category: template.category,
+              priority: template.priority,
+            });
+          }}
+          onCancel={() => {
+            setEditingTemplate(null);
+            setTemplateForm(emptyTemplate);
+          }}
+          onSave={async (event) => {
+            event.preventDefault();
+            setBusy("template-save");
+            try {
+              if (editingTemplate) {
+                await api(`/api/founder/daily-tasks/${editingTemplate}`, { method: "PATCH", body: JSON.stringify(templateForm) });
+                notify("Repeating task updated");
+              } else {
+                await api("/api/founder/daily-tasks", { method: "POST", body: JSON.stringify(templateForm) });
+                notify("Repeating task added");
+              }
+              setEditingTemplate(null);
+              setTemplateForm(emptyTemplate);
+              await load();
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not save the repeating task");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onToggle={async (template) => {
+            setBusy(template.id);
+            try {
+              await api(`/api/founder/daily-tasks/${template.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ active: !template.active }),
+              });
+              await refresh(template.active ? "Repeating task paused" : "Repeating task resumed");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not update");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onDelete={async (template) => {
+            setBusy(template.id);
+            try {
+              await api(`/api/founder/daily-tasks/${template.id}`, { method: "DELETE" });
+              if (editingTemplate === template.id) {
+                setEditingTemplate(null);
+                setTemplateForm(emptyTemplate);
+              }
+              await refresh("Repeating task deleted");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not delete");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
+      </section>
+
       <section className="card mt-4 overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <h2 className="font-display text-2xl">Azam user report</h2>
+            <h2 className="font-display text-2xl">Azam work report</h2>
             <p className="text-sm text-mute">
-              Previous working day {data.previousWorkingDayLabel} vs today {data.todayLabel}
+              Previous working day {data.previousWorkingDayLabel} and today {data.todayLabel}. Read the exact report text, then plan today&apos;s work.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -469,9 +629,9 @@ export function FounderDashboard() {
 
       <section className="mt-4">
         <div className="mb-3">
-          <h2 className="font-display text-2xl">Team performance and my actions</h2>
+          <h2 className="font-display text-2xl">Team reports and my actions</h2>
           <p className="text-sm text-mute">
-            Previous working day {data.previousWorkingDayLabel} compared with today {data.todayLabel}.
+            Developers show work reports. Iqra and other outreach teammates keep the outreach performance view. Previous working day {data.previousWorkingDayLabel} compared with today {data.todayLabel}.
           </p>
         </div>
         {data.team.length === 0 ? (
@@ -510,6 +670,286 @@ function Stat({ label, value, hint, tone = "ink" }: { label: string; value: numb
       <p className={`mt-2 font-display text-4xl tabular-nums ${color}`}>{value}</p>
       <p className="mt-1 text-sm text-mute">{hint}</p>
     </div>
+  );
+}
+
+function DemoOutreachPanel({
+  items,
+  form,
+  busy,
+  onForm,
+  onAdd,
+  onToggle,
+  onDelete,
+}: {
+  items: DemoOutreachJSON[];
+  form: typeof emptyOutreach;
+  busy: string | null;
+  onForm: (form: typeof emptyOutreach) => void;
+  onAdd: (event: React.FormEvent) => Promise<void>;
+  onToggle: (item: DemoOutreachJSON) => Promise<void>;
+  onDelete: (item: DemoOutreachJSON) => Promise<void>;
+}) {
+  const open = items.filter((item) => item.status !== "DONE");
+  const done = items.filter((item) => item.status === "DONE");
+  return (
+    <section className="card overflow-hidden">
+      <div className="border-b border-line px-5 py-4">
+        <h2 className="font-display text-2xl">Demo Website Outreach</h2>
+        <p className="text-sm text-mute">
+          Contact details and a ready message for each demo. Copy the message, open WhatsApp, reach the business, then mark it done.
+        </p>
+      </div>
+      <form onSubmit={onAdd} className="grid gap-3 border-b border-line p-5 md:grid-cols-2">
+        <label>
+          <span className="label">Business name</span>
+          <input className="field" value={form.businessName} onChange={(event) => onForm({ ...form, businessName: event.target.value })} required />
+        </label>
+        <label>
+          <span className="label">Area / city</span>
+          <input className="field" value={form.businessArea} onChange={(event) => onForm({ ...form, businessArea: event.target.value })} />
+        </label>
+        <label>
+          <span className="label">Category</span>
+          <input className="field" value={form.category} onChange={(event) => onForm({ ...form, category: event.target.value })} />
+        </label>
+        <label>
+          <span className="label">Live demo URL</span>
+          <input className="field" value={form.demoUrl} onChange={(event) => onForm({ ...form, demoUrl: event.target.value })} required />
+        </label>
+        <label>
+          <span className="label">Phone / WhatsApp</span>
+          <input className="field" value={form.contactPhone} onChange={(event) => onForm({ ...form, contactPhone: event.target.value })} />
+        </label>
+        <label>
+          <span className="label">Email</span>
+          <input className="field" value={form.contactEmail} onChange={(event) => onForm({ ...form, contactEmail: event.target.value })} />
+        </label>
+        <label className="md:col-span-2">
+          <span className="label">Outreach message</span>
+          <textarea className="field" rows={4} value={form.outreachMessage} onChange={(event) => onForm({ ...form, outreachMessage: event.target.value })} />
+        </label>
+        <div className="md:col-span-2">
+          <button className="btn btn-primary" disabled={busy === "outreach-add"}>Add demo outreach</button>
+        </div>
+      </form>
+      {items.length === 0 ? <p className="px-5 py-8 text-sm text-mute">No demo outreach items yet.</p> : null}
+      <div className="grid gap-4 p-5 lg:grid-cols-2">
+        {[...open, ...done].map((item) => (
+          <article key={item.id} className={`rounded-2xl border p-4 ${item.status === "DONE" ? "border-line bg-paper/60" : "border-line bg-white"}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display text-xl">{item.businessName}</h3>
+                <p className="text-sm text-mute">{[item.businessArea, item.category].filter(Boolean).join(" · ")}</p>
+              </div>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
+                {item.statusLabel}
+              </span>
+            </div>
+            <a className="mt-2 inline-block text-sm font-medium text-pine hover:underline" href={item.demoUrl} target="_blank" rel="noreferrer">
+              Open live demo
+            </a>
+            <dl className="mt-3 space-y-1 text-sm">
+              {item.contactPhone ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.14em] text-mute">Phone / WhatsApp</dt>
+                  <dd>{item.contactPhone}</dd>
+                </div>
+              ) : null}
+              {item.contactEmail ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.14em] text-mute">Email</dt>
+                  <dd>{item.contactEmail}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {item.outreachMessage ? (
+              <p className="mt-3 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 text-sm leading-6">{item.outreachMessage}</p>
+            ) : null}
+            {item.completedAt ? <p className="mt-2 text-xs text-mute">Reached {formatStamp(item.completedAt)}</p> : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {item.outreachMessage ? <CopyButton value={item.outreachMessage} label="Copy Message" /> : null}
+              {item.whatsappHref ? (
+                <a className="btn btn-primary px-3 py-1.5 text-xs" href={item.whatsappHref} target="_blank" rel="noreferrer">Open WhatsApp</a>
+              ) : null}
+              {item.phoneHref ? (
+                <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.phoneHref}>Call</a>
+              ) : null}
+              {item.emailHref ? (
+                <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.emailHref}>Email</a>
+              ) : null}
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onToggle(item)}>
+                {item.status === "DONE" ? "Mark pending" : "Mark Reached / Done"}
+              </button>
+              <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onDelete(item)}>
+                Delete
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function LinkedInHelper({
+  data,
+  busy,
+  onDone,
+  onPosted,
+}: {
+  data: FounderDashboardJSON;
+  busy: string | null;
+  onDone: (todo: FounderTodoJSON) => void;
+  onPosted: () => Promise<void>;
+}) {
+  const todo = data.todos.find((item) => item.routineKey === "linkedin-post" && (item.dueDate === data.today || item.carriedOver) && item.status !== "DONE")
+    ?? data.todos.find((item) => item.routineKey === "linkedin-post" && item.dueDate === data.today);
+  const post = data.linkedin.post;
+  return (
+    <section className="card p-5">
+      <h2 className="font-display text-2xl">Daily LinkedIn Post</h2>
+      <p className="mt-1 text-sm text-mute">
+        {post ? "Copy today's ready post, publish it, then mark it posted." : "Draft from your Flutter portfolio or a current mobile/AI trend, post, then mark done."}
+      </p>
+      <a className="btn btn-ghost mt-3 px-3 py-1.5 text-xs" href={data.linkedin.profileUrl} target="_blank" rel="noreferrer">
+        Open LinkedIn
+      </a>
+      {post ? (
+        <div className="mt-4 rounded-xl border border-line px-3 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium">{post.topic}</p>
+              {post.competitorAngle ? <p className="mt-1 text-sm text-mute">{post.competitorAngle}</p> : null}
+              {post.trendSource ? (
+                <a className="mt-1 inline-block text-xs text-pine hover:underline" href={post.trendSource} target="_blank" rel="noreferrer">
+                  Trend source
+                </a>
+              ) : null}
+            </div>
+            <CopyButton value={post.content} label="Copy Post" />
+          </div>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{post.content}</p>
+          <p className="mt-2 text-xs text-mute">{post.status === "posted" ? "Posted" : "Draft"}</p>
+        </div>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {data.linkedin.ideas.map((idea) => (
+            <li key={idea.title} className="rounded-xl border border-line px-3 py-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="text-sm font-medium">{idea.title}</p>
+                <CopyButton value={idea.prompt} label="Copy prompt" />
+              </div>
+              <p className="mt-1 text-sm leading-6 text-mute">{idea.prompt}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {post ? (
+        <button
+          type="button"
+          className="btn btn-primary mt-4"
+          disabled={busy === "linkedin-posted" || post.status === "posted"}
+          onClick={() => onPosted()}
+        >
+          {post.status === "posted" ? "Today's LinkedIn post is done" : "Mark Posted / Done"}
+        </button>
+      ) : todo ? (
+        <button
+          type="button"
+          className="btn btn-primary mt-4"
+          disabled={busy === todo.id || todo.status === "DONE"}
+          onClick={() => onDone(todo)}
+        >
+          {todo.status === "DONE" ? "Today's LinkedIn post is done" : "Mark LinkedIn post done"}
+        </button>
+      ) : (
+        <p className="mt-4 text-sm text-mute">Today&apos;s LinkedIn task will appear with the repeating daily list.</p>
+      )}
+    </section>
+  );
+}
+
+function DailyTemplatesPanel({
+  templates,
+  form,
+  editing,
+  busy,
+  onForm,
+  onEdit,
+  onCancel,
+  onSave,
+  onToggle,
+  onDelete,
+}: {
+  templates: DailyTaskTemplateJSON[];
+  form: typeof emptyTemplate;
+  editing: string | null;
+  busy: string | null;
+  onForm: (form: typeof emptyTemplate) => void;
+  onEdit: (template: DailyTaskTemplateJSON) => void;
+  onCancel: () => void;
+  onSave: (event: React.FormEvent) => Promise<void>;
+  onToggle: (template: DailyTaskTemplateJSON) => Promise<void>;
+  onDelete: (template: DailyTaskTemplateJSON) => Promise<void>;
+}) {
+  return (
+    <section className="card p-5">
+      <h2 className="font-display text-2xl">Manage Daily Repeating Tasks</h2>
+      <p className="text-sm text-mute">These tasks are created automatically every Pakistan day. Pause one to skip it, or add a new daily item.</p>
+      <form onSubmit={onSave} className="mt-4 grid gap-3 md:grid-cols-2">
+        <label className="md:col-span-2">
+          <span className="label">Repeating task</span>
+          <input className="field" value={form.title} onChange={(event) => onForm({ ...form, title: event.target.value })} required maxLength={240} />
+        </label>
+        <label className="md:col-span-2">
+          <span className="label">Detail</span>
+          <textarea className="field" rows={2} value={form.detail} onChange={(event) => onForm({ ...form, detail: event.target.value })} />
+        </label>
+        <label>
+          <span className="label">Category</span>
+          <select className="field" value={form.category} onChange={(event) => onForm({ ...form, category: event.target.value as TodoCategoryKey })}>
+            {CATEGORIES.filter((item) => item.key).map((item) => (
+              <option key={item.key} value={item.key}>{item.label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="label">Priority</span>
+          <select className="field" value={form.priority} onChange={(event) => onForm({ ...form, priority: event.target.value as TodoPriorityKey })}>
+            {PRIORITIES.filter((item) => item.key).map((item) => (
+              <option key={item.key} value={item.key}>{item.label}</option>
+            ))}
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-2 md:col-span-2">
+          <button className="btn btn-primary" disabled={busy === "template-save"}>{editing ? "Save repeating task" : "Add repeating task"}</button>
+          {editing ? (
+            <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel edit</button>
+          ) : null}
+        </div>
+      </form>
+      <ul className="mt-4 divide-y divide-line">
+        {templates.map((template) => (
+          <li key={template.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+            <div>
+              <p className={`font-medium ${template.active ? "" : "text-mute"}`}>{template.title}</p>
+              <p className="text-xs text-mute">
+                {template.categoryLabel} · {template.priorityLabel} · {template.active ? "Active" : "Paused"}
+              </p>
+              {template.detail ? <p className="mt-1 text-sm text-mute">{template.detail}</p> : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === template.id} onClick={() => onToggle(template)}>
+                {template.active ? "Pause" : "Resume"}
+              </button>
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => onEdit(template)}>Edit</button>
+              <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === template.id} onClick={() => onDelete(template)}>Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -609,12 +1049,15 @@ function TradingChecklist({
         <button className="btn btn-primary shrink-0" disabled={busy === "trading-add"}>Add</button>
       </form>
       <ul className="mt-4 space-y-2">
-        {open.length === 0 ? <li className="text-sm text-mute">No open trading tasks. Load today&apos;s routine or add one.</li> : null}
+        {open.length === 0 ? <li className="text-sm text-mute">No open trading tasks.</li> : null}
         {open.map((todo) => (
           <li key={todo.id} className="flex items-start gap-2 rounded-xl border border-line px-3 py-2">
             <button type="button" className="mt-0.5 h-5 w-5 shrink-0 rounded-full border border-line bg-white" aria-label="Mark done" onClick={() => onToggle(todo)} />
             <div>
               <p className="text-sm font-medium">{todo.title}</p>
+              {todo.carriedOver && todo.carriedFrom ? (
+                <p className="text-xs text-clay">Carried over from {formatDateOnly(todo.carriedFrom)}</p>
+              ) : null}
               {todo.detail ? <p className="text-xs text-mute">{todo.detail}</p> : null}
             </div>
           </li>
@@ -646,29 +1089,42 @@ function PersonReport({
 }) {
   const [action, setAction] = useState("");
   const days = mode === "both" ? [person.previous, person.today] : mode === "previous" ? [person.previous] : [person.today];
+  const developer = person.reportKind === "developer";
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-display text-2xl">{person.name}</h3>
           <p className="text-sm text-mute">
-            {person.duty === "OUTREACH" ? "Outreach" : person.duty === "DELIVERY" ? "Delivery" : "All work"} · {person.email}
+            {developer ? "Developer work report" : "Outreach performance"} · {person.email}
           </p>
         </div>
       </div>
       <div className={`mt-4 grid gap-3 ${days.length === 2 ? "lg:grid-cols-2" : ""}`}>
         {days.map((day) => (
-          <DayCard
-            key={day.date}
-            title={day.date === today ? "Today" : "Previous working day"}
-            day={day}
-            reviewedBusy={busy === `review:${person.id}:${day.date}`}
-            onReview={() => onReview(person.id, day.date)}
-          />
+          developer ? (
+            <DeveloperDayCard
+              key={day.date}
+              title={day.date === today ? "Today's Work Report" : "Previous Working Day Work Report"}
+              day={day}
+              reviewedBusy={busy === `review:${person.id}:${day.date}`}
+              onReview={() => onReview(person.id, day.date)}
+            />
+          ) : (
+            <OutreachDayCard
+              key={day.date}
+              title={day.date === today ? "Today" : "Previous working day"}
+              day={day}
+              reviewedBusy={busy === `review:${person.id}:${day.date}`}
+              onReview={() => onReview(person.id, day.date)}
+            />
+          )
         ))}
       </div>
       <div className="mt-4 rounded-xl border border-line p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">My actions for {person.name}</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">
+          {developer ? `Add Action / Next Task for ${person.name}` : `My Actions for ${person.name}`}
+        </p>
         <form
           className="mt-3 flex flex-col gap-2 sm:flex-row"
           onSubmit={async (event) => {
@@ -679,11 +1135,13 @@ function PersonReport({
         >
           <input
             className="field"
-            placeholder={`Add an action for ${person.name}`}
+            placeholder={developer ? `Add a next task for ${person.name}` : `Add an action for ${person.name}`}
             value={action}
             onChange={(event) => setAction(event.target.value)}
           />
-          <button className="btn btn-primary shrink-0" disabled={busy === `action:${person.id}`}>Add action</button>
+          <button className="btn btn-primary shrink-0" disabled={busy === `action:${person.id}`}>
+            {developer ? "Add next task" : "Add action"}
+          </button>
         </form>
         <ul className="mt-3 space-y-2">
           {person.actions.length === 0 ? <li className="text-sm text-mute">No actions logged for {person.name} yet.</li> : null}
@@ -707,7 +1165,35 @@ function PersonReport({
   );
 }
 
-function DayCard({
+function ReviewControls({
+  day,
+  reviewedBusy,
+  onReview,
+}: {
+  day: DayMetricsJSON;
+  reviewedBusy: boolean;
+  onReview: () => void;
+}) {
+  return day.reviewed ? (
+    <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">Reviewed</span>
+  ) : (
+    <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={reviewedBusy} onClick={onReview}>
+      Mark Reviewed
+    </button>
+  );
+}
+
+function AttendanceLine({ day }: { day: DayMetricsJSON }) {
+  return (
+    <p className="mt-3 text-xs text-mute">
+      {day.checkedIn
+        ? `Checked in${day.checkInAt ? ` ${formatStamp(day.checkInAt)}` : ""}${day.checkOutAt ? ` · out ${formatStamp(day.checkOutAt)}` : ""}${day.hoursLabel ? ` · ${day.hoursLabel}` : ""}`
+        : "No attendance check-in"}
+    </p>
+  );
+}
+
+function DeveloperDayCard({
   title,
   day,
   reviewedBusy,
@@ -725,30 +1211,54 @@ function DayCard({
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">{title}</p>
           <p className="font-medium">{day.dateLabel}</p>
         </div>
-        {day.reviewed ? (
-          <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">Reviewed</span>
-        ) : (
-          <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={reviewedBusy} onClick={onReview}>
-            Mark reviewed
-          </button>
-        )}
+        <ReviewControls day={day} reviewedBusy={reviewedBusy} onReview={onReview} />
+      </div>
+      <AttendanceLine day={day} />
+      <div className="mt-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">Work report</p>
+        {day.reports.length === 0 ? <p className="mt-1 text-sm text-mute">No daily report filed.</p> : null}
+        {day.reports.map((report) => (
+          <div key={report.id} className="mt-2 rounded-xl bg-paper px-3 py-3">
+            {report.projectName ? <p className="text-xs text-mute">{report.projectName}</p> : null}
+            {report.body ? <p className="whitespace-pre-wrap text-sm leading-6">{report.body}</p> : <p className="text-sm text-mute">Voice note only.</p>}
+            {report.hasVoice ? <audio controls preload="none" src={`/api/work/${report.id}/voice`} className="mt-2 w-full" /> : null}
+            <p className="mt-2 text-xs text-mute">Updated {formatStamp(report.updatedAt)}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function OutreachDayCard({
+  title,
+  day,
+  reviewedBusy,
+  onReview,
+}: {
+  title: string;
+  day: DayMetricsJSON;
+  reviewedBusy: boolean;
+  onReview: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-line p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">{title}</p>
+          <p className="font-medium">{day.dateLabel}</p>
+        </div>
+        <ReviewControls day={day} reviewedBusy={reviewedBusy} onReview={onReview} />
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-        <Metric label="Leads added" value={day.leadsAdded} />
-        <Metric label="Leads assigned" value={day.leadsAssigned} />
-        <Metric label="Contacted" value={day.leadsContacted} />
-        <Metric label="Status updates" value={day.statusUpdates} />
+        <Metric label="Leads contacted" value={day.leadsContacted} />
         <Metric label="Replies" value={day.replies} />
-        <Metric label="Proposals" value={day.proposals} />
-        <Metric label="Won" value={day.won} />
+        <Metric label="Proposals sent" value={day.proposals} />
+        <Metric label="Won deals" value={day.won} />
         <Metric label="Overdue follow-ups" value={day.overdueFollowUps} />
         <Metric label="Updates" value={day.activityCount} />
       </dl>
-      <p className="mt-3 text-xs text-mute">
-        {day.checkedIn
-          ? `Checked in${day.checkInAt ? ` ${formatStamp(day.checkInAt)}` : ""}${day.checkOutAt ? ` · out ${formatStamp(day.checkOutAt)}` : ""}`
-          : "No attendance check-in"}
-      </p>
+      <AttendanceLine day={day} />
       <div className="mt-3">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">Work report</p>
         {day.reports.length === 0 ? <p className="mt-1 text-sm text-mute">No daily report filed.</p> : null}
