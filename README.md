@@ -88,7 +88,7 @@ Generate `INGEST_TOKEN` and `SESSION_SECRET` with `openssl rand -base64 32`. Do 
 
 ### 3. Deploy
 
-Push this repository. Vercel builds and deploys it. The site can show errors until the tables exist. That is expected. Do the next step before you try to sign in.
+Push this repository. Vercel builds and deploys it. The `vercel-build` script runs `prisma migrate deploy` before `next build`, so new tables are created automatically when `DATABASE_URL` is set. The migrations only add tables and columns. They do not delete existing leads, users, or reports. If a deploy ever skips that step, run the migrate command below before you try to sign in.
 
 ### 4. Run the migrations
 
@@ -282,5 +282,11 @@ Logging an outreach writes a timeline line and suggests the next follow-up three
 
 ## Roles
 
-- **Admin** can do everything, including adding and removing teammates and deleting a lead.
-- **Member** can view and update leads, log activity, and assign work. A member cannot open Team or call the team APIs.
+- **Admin** can do everything, including adding and removing teammates and deleting a lead. The admin also has **My Dashboard**: a personal todo list, Azam's previous-working-day and today report, team performance, outreach priorities, and the trading checklist.
+- **Member** can view and update leads, log activity, and assign work. A member cannot open Team, My Dashboard, or call the team or founder APIs.
+
+## Founder dashboard
+
+`/founder` is the admin's daily command center. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Both tables are added by the `founder_dashboard` migration. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
+
+Pakistan time (`Asia/Karachi`) decides today. The previous working day skips Sunday. Saturday still counts as a working day.
