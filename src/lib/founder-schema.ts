@@ -1,0 +1,104 @@
+import { prisma } from "./db";
+
+let ready: Promise<void> | null = null;
+
+async function createType(name: string, values: string[]) {
+  const list = values.map((value) => `'${value}'`).join(", ");
+  await prisma.$executeRawUnsafe(`
+    DO $$ BEGIN
+      CREATE TYPE "${name}" AS ENUM (${list});
+    EXCEPTION
+      WHEN duplicate_object THEN NULL;
+    END $$;
+  `);
+}
+
+export async function ensureFounderSchema() {
+  if (!ready) {
+    ready = (async () => {
+      await createType("TodoCategory", ["TRADING", "OUTREACH", "TEAM", "AGENCY", "GENERAL"]);
+      await createType("TodoPriority", ["HIGH", "MEDIUM", "LOW"]);
+      await createType("TodoStatus", ["PENDING", "IN_PROGRESS", "DONE"]);
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "FounderTodo" (
+          "id" TEXT NOT NULL,
+          "ownerId" TEXT NOT NULL,
+          "title" TEXT NOT NULL,
+          "detail" TEXT NOT NULL DEFAULT '',
+          "category" "TodoCategory" NOT NULL DEFAULT 'GENERAL',
+          "priority" "TodoPriority" NOT NULL DEFAULT 'MEDIUM',
+          "status" "TodoStatus" NOT NULL DEFAULT 'PENDING',
+          "dueDate" DATE,
+          "linkedUserId" TEXT,
+          "routineKey" TEXT,
+          "routineDate" DATE,
+          "completedAt" TIMESTAMP(3),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL,
+          CONSTRAINT "FounderTodo_pkey" PRIMARY KEY ("id")
+        );
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "ReportReview" (
+          "id" TEXT NOT NULL,
+          "reviewerId" TEXT NOT NULL,
+          "subjectId" TEXT NOT NULL,
+          "workDate" DATE NOT NULL,
+          "note" TEXT NOT NULL DEFAULT '',
+          "reviewedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "ReportReview_pkey" PRIMARY KEY ("id")
+        );
+      `);
+      await prisma.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "FounderTodo_ownerId_routineKey_routineDate_key" ON "FounderTodo"("ownerId", "routineKey", "routineDate");`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE INDEX IF NOT EXISTS "FounderTodo_ownerId_status_idx" ON "FounderTodo"("ownerId", "status");`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE INDEX IF NOT EXISTS "FounderTodo_ownerId_dueDate_idx" ON "FounderTodo"("ownerId", "dueDate");`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE INDEX IF NOT EXISTS "FounderTodo_linkedUserId_idx" ON "FounderTodo"("linkedUserId");`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "ReportReview_reviewerId_subjectId_workDate_key" ON "ReportReview"("reviewerId", "subjectId", "workDate");`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE INDEX IF NOT EXISTS "ReportReview_subjectId_workDate_idx" ON "ReportReview"("subjectId", "workDate");`,
+      );
+      await prisma.$executeRawUnsafe(`
+        DO $$ BEGIN
+          ALTER TABLE "FounderTodo" ADD CONSTRAINT "FounderTodo_ownerId_fkey"
+            FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+      `);
+      await prisma.$executeRawUnsafe(`
+        DO $$ BEGIN
+          ALTER TABLE "FounderTodo" ADD CONSTRAINT "FounderTodo_linkedUserId_fkey"
+            FOREIGN KEY ("linkedUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+      `);
+      await prisma.$executeRawUnsafe(`
+        DO $$ BEGIN
+          ALTER TABLE "ReportReview" ADD CONSTRAINT "ReportReview_reviewerId_fkey"
+            FOREIGN KEY ("reviewerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+      `);
+      await prisma.$executeRawUnsafe(`
+        DO $$ BEGIN
+          ALTER TABLE "ReportReview" ADD CONSTRAINT "ReportReview_subjectId_fkey"
+            FOREIGN KEY ("subjectId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+      `);
+    })().catch((error) => {
+      ready = null;
+      throw error;
+    });
+  }
+  await ready;
+}

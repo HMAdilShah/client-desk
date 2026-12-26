@@ -17,7 +17,7 @@ export function LoginForm() {
     setError("");
     try {
       const user = await api<{ role: string }>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      router.replace(user.role === "CLIENT" ? "/portal" : "/");
+      router.replace(user.role === "CLIENT" ? "/portal" : user.role === "ADMIN" ? "/founder" : "/");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in");

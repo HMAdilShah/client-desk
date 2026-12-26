@@ -75,6 +75,16 @@ export function Dashboard() {
         <p className="text-sm text-mute">{data.dateLabel}</p>
         <h1 className="font-display text-4xl tracking-tight">{data.greeting}</h1>
       </header>
+      {me.role === "ADMIN" ? (
+        <Link href="/founder" className="card mb-4 flex flex-wrap items-center justify-between gap-3 p-5 transition hover:-translate-y-0.5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">Founder</p>
+            <h2 className="font-display text-2xl">My Dashboard</h2>
+            <p className="mt-1 text-sm text-mute">Todos, Azam’s report, team actions, outreach, and trading.</p>
+          </div>
+          <span className="btn btn-primary">Open My Dashboard</span>
+        </Link>
+      ) : null}
       <AttendanceStrip />
       {me.role === "ADMIN" ? <Approvals /> : null}
 
