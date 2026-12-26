@@ -85,6 +85,46 @@ export type FounderTodoJSON = {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  carriedOver: boolean;
+  carriedFrom: string | null;
+};
+
+export type DemoOutreachJSON = {
+  id: string;
+  businessName: string;
+  businessArea: string;
+  category: string;
+  demoUrl: string;
+  contactPhone: string;
+  contactEmail: string;
+  outreachMessage: string;
+  status: TodoStatusKey;
+  statusLabel: string;
+  completedAt: string | null;
+  todoId: string | null;
+  whatsappHref: string | null;
+  emailHref: string | null;
+  phoneHref: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DailyTaskTemplateJSON = {
+  id: string;
+  key: string;
+  title: string;
+  detail: string;
+  category: TodoCategoryKey;
+  categoryLabel: string;
+  priority: TodoPriorityKey;
+  priorityLabel: string;
+  active: boolean;
+  sortOrder: number;
+};
+
+export type LinkedInIdeaJSON = {
+  title: string;
+  prompt: string;
 };
 
 export type DayMetricsJSON = {
@@ -102,6 +142,7 @@ export type DayMetricsJSON = {
   checkedIn: boolean;
   checkInAt: string | null;
   checkOutAt: string | null;
+  hoursLabel: string | null;
   reports: {
     id: string;
     projectName: string;
@@ -127,6 +168,7 @@ export type TeamPersonJSON = {
   email: string;
   role: "ADMIN" | "MEMBER" | "CLIENT";
   duty: "ALL" | "OUTREACH" | "DELIVERY";
+  reportKind: "outreach" | "developer";
   previous: DayMetricsJSON;
   today: DayMetricsJSON;
   actions: FounderTodoJSON[];
@@ -167,7 +209,19 @@ export type FounderDashboardJSON = {
     highPriority: OutreachLeadJSON[];
   };
   tradingTodos: FounderTodoJSON[];
-};
+  demoOutreach: DemoOutreachJSON[];
+  dailyTemplates: DailyTaskTemplateJSON[];
+  linkedin: {
+    profileUrl: string;
+    ideas: LinkedInIdeaJSON[];
+  };
+  taskCounts: {
+    today: number;
+    carriedOver: number;
+    open: number;
+    doneToday: number;
+  };
+}
 
 export type DashboardJSON = {
   today: string;

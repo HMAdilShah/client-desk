@@ -1,5 +1,6 @@
 import type { TodoCategory, TodoPriority, TodoStatus } from "@prisma/client";
 import { HttpError, type SessionUser } from "./auth";
+import { generateTodayRepeatingTasks, listDailyTemplates } from "./daily-tasks";
 import {
   dateOnlyToDate,
   dateToISODate,
@@ -11,8 +12,18 @@ import {
   weekdayLabel,
 } from "./dates";
 import { prisma } from "./db";
+import { listDemoOutreach, seedTodayDemoOutreach, syncOutreachFromTodo } from "./demo-outreach";
+import {
+  TODO_CATEGORY_LABEL,
+  TODO_PRIORITY_LABEL,
+  TODO_STATUS_LABEL,
+  parseCategory,
+  parsePriority,
+  parseStatus,
+} from "./founder-meta";
 import { ensureFounderSchema } from "./founder-schema";
 import { PRIORITY_LABEL, STATUS_LABEL, TERMINAL, hasDirectContact } from "./labels";
+import { LINKEDIN_PROFILE_URL, linkedInIdeasForDate } from "./linkedin-ideas";
 import type {
   DayMetricsJSON,
   FounderDashboardJSON,
@@ -25,73 +36,8 @@ import type {
 } from "./types";
 import { mailLink, telLink, whatsAppLink } from "./urls";
 
-export const TODO_CATEGORY_LABEL: Record<TodoCategoryKey, string> = {
-  TRADING: "Trading (Exness)",
-  OUTREACH: "Client Outreach",
-  TEAM: "Team & Reports",
-  AGENCY: "ZephyrSols & Agency",
-  GENERAL: "General",
-};
-
-export const TODO_PRIORITY_LABEL: Record<TodoPriorityKey, string> = {
-  HIGH: "High",
-  MEDIUM: "Medium",
-  LOW: "Low",
-};
-
-export const TODO_STATUS_LABEL: Record<TodoStatusKey, string> = {
-  PENDING: "Pending",
-  IN_PROGRESS: "In Progress",
-  DONE: "Done",
-};
-
-const CATEGORIES = new Set<string>(Object.keys(TODO_CATEGORY_LABEL));
-const PRIORITIES = new Set<string>(Object.keys(TODO_PRIORITY_LABEL));
-const STATUSES = new Set<string>(Object.keys(TODO_STATUS_LABEL));
-
-export const DAILY_ROUTINE: {
-  key: string;
-  title: string;
-  detail: string;
-  category: TodoCategoryKey;
-  priority: TodoPriorityKey;
-}[] = [
-  {
-    key: "trading-morning",
-    title: "Review Exness setups and morning brief",
-    detail: "Check liquidity-sweep / OB swing signals, v4 trial setups, and long-term buy zones.",
-    category: "TRADING",
-    priority: "HIGH",
-  },
-  {
-    key: "outreach-leads",
-    title: "Contact top WhatsApp and email leads",
-    detail: "Prioritize direct WhatsApp, email, and phone leads, then warm follow-ups and proposals.",
-    category: "OUTREACH",
-    priority: "HIGH",
-  },
-  {
-    key: "outreach-uae",
-    title: "Send UAE demo-site WhatsApp outreach",
-    detail: "Daily Dubai/UAE demo-site WhatsApp pitches.",
-    category: "OUTREACH",
-    priority: "HIGH",
-  },
-  {
-    key: "azam-report",
-    title: "Review Azam's previous working day and today report",
-    detail: "Compare Azam's previous working day with today, then log any action.",
-    category: "TEAM",
-    priority: "HIGH",
-  },
-  {
-    key: "team-performance",
-    title: "Review team performance and actions",
-    detail: "Check Iqra, Adnan, Hassan, and the rest of the team, then clear blockers and approvals.",
-    category: "TEAM",
-    priority: "HIGH",
-  },
-];
+export { TODO_CATEGORY_LABEL, TODO_PRIORITY_LABEL, TODO_STATUS_LABEL };
+export { DEFAULT_DAILY_TEMPLATES as DAILY_ROUTINE } from "./daily-tasks";
 
 function requireFounder(actor: SessionUser) {
   if (actor.role !== "ADMIN") throw new HttpError(403, "Only an admin can open the founder dashboard");
@@ -102,43 +48,25 @@ async function readyFounder(actor: SessionUser) {
   await ensureFounderSchema();
 }
 
-function parseCategory(value: string | undefined, fallback: TodoCategoryKey = "GENERAL"): TodoCategoryKey {
-  const key = (value || fallback).trim().toUpperCase().replace(/\s+/g, "_");
-  if (key === "TRADING_(EXNESS)" || key === "TRADING_EXNESS") return "TRADING";
-  if (key === "CLIENT_OUTREACH") return "OUTREACH";
-  if (key === "TEAM_&_REPORTS" || key === "TEAM_AND_REPORTS") return "TEAM";
-  if (key === "ZEPHYRSOLS_&_AGENCY" || key === "ZEPHYRSOLS") return "AGENCY";
-  if (!CATEGORIES.has(key)) throw new HttpError(400, "Unknown category");
-  return key as TodoCategoryKey;
-}
-
-function parsePriority(value: string | undefined, fallback: TodoPriorityKey = "MEDIUM"): TodoPriorityKey {
-  const raw = (value || fallback).trim().toUpperCase();
-  const key = raw === "MED" ? "MEDIUM" : raw;
-  if (!PRIORITIES.has(key)) throw new HttpError(400, "Unknown priority");
-  return key as TodoPriorityKey;
-}
-
-function parseStatus(value: string | undefined, fallback: TodoStatusKey = "PENDING"): TodoStatusKey {
-  const raw = (value || fallback).trim().toUpperCase().replace(/\s+/g, "_");
-  if (!STATUSES.has(raw)) throw new HttpError(400, "Unknown status");
-  return raw as TodoStatusKey;
-}
-
-function toTodoJSON(row: {
-  id: string;
-  title: string;
-  detail: string;
-  category: TodoCategory;
-  priority: TodoPriority;
-  status: TodoStatus;
-  dueDate: Date | null;
-  routineKey: string | null;
-  completedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-  linkedUser: { id: string; name: string } | null;
-}): FounderTodoJSON {
+function toTodoJSON(
+  row: {
+    id: string;
+    title: string;
+    detail: string;
+    category: TodoCategory;
+    priority: TodoPriority;
+    status: TodoStatus;
+    dueDate: Date | null;
+    routineKey: string | null;
+    completedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    linkedUser: { id: string; name: string } | null;
+  },
+  today: string,
+): FounderTodoJSON {
+  const dueDate = row.dueDate ? dateToISODate(row.dueDate) : null;
+  const carriedOver = row.status !== "DONE" && Boolean(dueDate && dueDate < today);
   return {
     id: row.id,
     title: row.title,
@@ -149,12 +77,14 @@ function toTodoJSON(row: {
     priorityLabel: TODO_PRIORITY_LABEL[row.priority],
     status: row.status,
     statusLabel: TODO_STATUS_LABEL[row.status],
-    dueDate: row.dueDate ? dateToISODate(row.dueDate) : null,
+    dueDate,
     linkedUser: row.linkedUser,
     routineKey: row.routineKey,
     completedAt: row.completedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    carriedOver,
+    carriedFrom: carriedOver ? dueDate : null,
   };
 }
 
@@ -162,12 +92,13 @@ const todoInclude = { linkedUser: { select: { id: true, name: true } } } as cons
 
 export async function listFounderTodos(actor: SessionUser): Promise<FounderTodoJSON[]> {
   await readyFounder(actor);
+  const today = karachiDate();
   const rows = await prisma.founderTodo.findMany({
     where: { ownerId: actor.id },
     include: todoInclude,
     orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
   });
-  return sortTodos(rows.map(toTodoJSON));
+  return sortTodos(rows.map((row) => toTodoJSON(row, today)));
 }
 
 const STATUS_RANK: Record<TodoStatusKey, number> = { PENDING: 0, IN_PROGRESS: 1, DONE: 2 };
@@ -223,7 +154,7 @@ export async function createFounderTodo(actor: SessionUser, input: TodoWrite): P
     },
     include: todoInclude,
   });
-  return toTodoJSON(row);
+  return toTodoJSON(row, karachiDate());
 }
 
 export async function updateFounderTodo(actor: SessionUser, id: string, input: TodoWrite): Promise<FounderTodoJSON> {
@@ -260,7 +191,10 @@ export async function updateFounderTodo(actor: SessionUser, id: string, input: T
   if (input.dueDate !== undefined) data.dueDate = input.dueDate ? dateOnlyToDate(input.dueDate) : null;
   if (input.linkedUserId !== undefined) data.linkedUserId = await assertLinkedUser(input.linkedUserId);
   const row = await prisma.founderTodo.update({ where: { id }, data, include: todoInclude });
-  return toTodoJSON(row);
+  if (input.status !== undefined) {
+    await syncOutreachFromTodo(row.id, row.status, row.completedAt);
+  }
+  return toTodoJSON(row, karachiDate());
 }
 
 export async function deleteFounderTodo(actor: SessionUser, id: string): Promise<void> {
@@ -272,35 +206,30 @@ export async function deleteFounderTodo(actor: SessionUser, id: string): Promise
 
 export async function loadTodayRoutine(actor: SessionUser): Promise<{ added: number; skipped: number; todos: FounderTodoJSON[] }> {
   await readyFounder(actor);
-  const today = karachiDate();
-  const dueDate = dateOnlyToDate(today);
-  let added = 0;
-  let skipped = 0;
-  for (const item of DAILY_ROUTINE) {
-    const existing = await prisma.founderTodo.findFirst({
-      where: { ownerId: actor.id, routineKey: item.key, routineDate: dueDate },
-      select: { id: true },
-    });
-    if (existing) {
-      skipped += 1;
-      continue;
-    }
-    await prisma.founderTodo.create({
-      data: {
-        ownerId: actor.id,
-        title: item.title,
-        detail: item.detail,
-        category: item.category,
-        priority: item.priority,
-        status: "PENDING",
-        dueDate,
-        routineKey: item.key,
-        routineDate: dueDate,
-      },
-    });
-    added += 1;
-  }
-  return { added, skipped, todos: await listFounderTodos(actor) };
+  const result = await generateTodayRepeatingTasks(actor.id);
+  return { ...result, todos: await listFounderTodos(actor) };
+}
+
+async function ensureDailyFounderState(actor: SessionUser) {
+  await generateTodayRepeatingTasks(actor.id);
+  await seedTodayDemoOutreach(actor.id);
+}
+
+function hoursLabel(checkInAt: Date | null | undefined, checkOutAt: Date | null | undefined): string | null {
+  if (!checkInAt || !checkOutAt) return null;
+  const ms = checkOutAt.getTime() - checkInAt.getTime();
+  if (ms <= 0) return null;
+  const minutes = Math.round(ms / 60000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? `${hours}h ${rest}m` : `${rest}m`;
+}
+
+function reportKindFor(person: { duty: string; name: string; email: string }): "outreach" | "developer" {
+  if (person.duty === "OUTREACH") return "outreach";
+  const haystack = `${person.name} ${person.email}`.toLowerCase();
+  if (haystack.includes("iqra")) return "outreach";
+  return "developer";
 }
 
 export async function markReportReviewed(
@@ -428,6 +357,7 @@ async function dayMetrics(
     checkedIn: Boolean(dayAttendance?.checkInAt),
     checkInAt: dayAttendance?.checkInAt?.toISOString() ?? null,
     checkOutAt: dayAttendance?.checkOutAt?.toISOString() ?? null,
+    hoursLabel: hoursLabel(dayAttendance?.checkInAt, dayAttendance?.checkOutAt),
     reports: dayReports.map((row) => ({
       id: row.id,
       projectName: row.project?.name ?? "",
@@ -454,13 +384,14 @@ function matchesAzam(person: { name: string; email: string }) {
 
 export async function founderDashboard(actor: SessionUser): Promise<FounderDashboardJSON> {
   await readyFounder(actor);
+  await ensureDailyFounderState(actor);
   const today = karachiDate();
   const previous = previousWorkingDay(today);
   const previousBounds = karachiDayBounds(previous);
   const todayBounds = karachiDayBounds(today);
   const rangeStart = previousBounds.start < todayBounds.start ? previousBounds.start : todayBounds.start;
 
-  const [todos, people, leads, activities, reports, attendance, reviews] = await Promise.all([
+  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, dailyTemplates] = await Promise.all([
     prisma.founderTodo.findMany({
       where: { ownerId: actor.id },
       include: todoInclude,
@@ -515,9 +446,11 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
       where: { reviewerId: actor.id, workDate: { in: [dateOnlyToDate(previous), dateOnlyToDate(today)] } },
       select: { subjectId: true, workDate: true, reviewedAt: true },
     }),
+    listDemoOutreach(actor.id),
+    listDailyTemplates(actor),
   ]);
 
-  const todoJSON = sortTodos(todos.map(toTodoJSON));
+  const todoJSON = sortTodos(todos.map((row) => toTodoJSON(row, today)));
   const teammates = people.filter((person) => person.id !== actor.id);
 
   async function pack(person: (typeof people)[number]): Promise<TeamPersonJSON> {
@@ -531,6 +464,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
       email: person.email,
       role: person.role,
       duty: person.duty,
+      reportKind: reportKindFor(person),
       previous: prevMetrics,
       today: todayMetrics,
       actions: todoJSON.filter((todo) => todo.linkedUser?.id === person.id),
@@ -573,5 +507,17 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     team,
     outreach: { overdue, dueToday, highPriority },
     tradingTodos: todoJSON.filter((todo) => todo.category === "TRADING"),
+    demoOutreach,
+    dailyTemplates,
+    linkedin: {
+      profileUrl: LINKEDIN_PROFILE_URL,
+      ideas: linkedInIdeasForDate(today),
+    },
+    taskCounts: {
+      today: todoJSON.filter((todo) => todo.dueDate === today).length,
+      carriedOver: todoJSON.filter((todo) => todo.carriedOver).length,
+      open: todoJSON.filter((todo) => todo.status !== "DONE").length,
+      doneToday: todoJSON.filter((todo) => todo.status === "DONE" && todo.dueDate === today).length,
+    },
   };
 }

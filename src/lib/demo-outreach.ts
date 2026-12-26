@@ -1,0 +1,264 @@
+import type { TodoStatus } from "@prisma/client";
+import { HttpError, type SessionUser } from "./auth";
+import { dateOnlyToDate, karachiDate } from "./dates";
+import { prisma } from "./db";
+import { TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./demo-outreach-seed";
+import { TODO_STATUS_LABEL } from "./founder-meta";
+import type { DemoOutreachJSON, TodoStatusKey } from "./types";
+import { isHttpUrl, mailLink, normalizeDemoUrl, telLink, whatsAppLink } from "./urls";
+
+export type DemoOutreachWrite = {
+  businessName?: string;
+  businessArea?: string;
+  category?: string;
+  demoUrl?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  outreachMessage?: string;
+  status?: string;
+};
+
+function parseOutreachStatus(value: string | undefined, fallback: TodoStatusKey = "PENDING"): TodoStatusKey {
+  const raw = (value || fallback).trim().toUpperCase().replace(/\s+/g, "_");
+  if (raw === "REACHED" || raw === "DONE") return "DONE";
+  if (raw === "PENDING" || raw === "IN_PROGRESS") return raw;
+  throw new HttpError(400, "Unknown outreach status");
+}
+
+function toOutreachJSON(row: {
+  id: string;
+  businessName: string;
+  businessArea: string;
+  category: string;
+  demoUrl: string;
+  contactPhone: string;
+  contactEmail: string;
+  outreachMessage: string;
+  status: TodoStatus;
+  completedAt: Date | null;
+  todoId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): DemoOutreachJSON {
+  return {
+    id: row.id,
+    businessName: row.businessName,
+    businessArea: row.businessArea,
+    category: row.category,
+    demoUrl: row.demoUrl,
+    contactPhone: row.contactPhone,
+    contactEmail: row.contactEmail,
+    outreachMessage: row.outreachMessage,
+    status: row.status,
+    statusLabel: row.status === "DONE" ? "Reached" : TODO_STATUS_LABEL[row.status],
+    completedAt: row.completedAt?.toISOString() ?? null,
+    todoId: row.todoId,
+    whatsappHref: whatsAppLink(row.contactPhone, row.outreachMessage),
+    emailHref: mailLink(row.contactEmail),
+    phoneHref: telLink(row.contactPhone),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function cleanWrite(input: DemoOutreachWrite, requireAll: boolean) {
+  const businessName = (input.businessName || "").trim();
+  const demoUrl = normalizeDemoUrl(input.demoUrl || "");
+  if (requireAll && !businessName) throw new HttpError(400, "Write the business name");
+  if (requireAll && !demoUrl) throw new HttpError(400, "Add the live demo URL");
+  if (demoUrl && !isHttpUrl(demoUrl)) throw new HttpError(400, "Use an http or https demo URL");
+  if (businessName.length > 200) throw new HttpError(400, "Keep the business name under 200 characters");
+  const outreachMessage = (input.outreachMessage || "").trim();
+  if (outreachMessage.length > 4000) throw new HttpError(400, "Keep the outreach message under 4000 characters");
+  return {
+    businessName,
+    businessArea: (input.businessArea || "").trim().slice(0, 200),
+    category: (input.category || "").trim().slice(0, 80),
+    demoUrl,
+    contactPhone: (input.contactPhone || "").trim().slice(0, 80),
+    contactEmail: (input.contactEmail || "").trim().slice(0, 200),
+    outreachMessage,
+  };
+}
+
+async function founderOwnerId() {
+  const admin = await prisma.user.findFirst({
+    where: { role: "ADMIN" },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+  if (!admin) throw new HttpError(500, "No admin is set up yet");
+  return admin.id;
+}
+
+async function ensureLinkedTodo(ownerId: string, outreach: { id: string; businessName: string; businessArea: string; demoUrl: string; todoId: string | null }) {
+  if (outreach.todoId) {
+    const existing = await prisma.founderTodo.findUnique({ where: { id: outreach.todoId }, select: { id: true } });
+    if (existing) return existing.id;
+  }
+  const today = dateOnlyToDate(karachiDate());
+  const todo = await prisma.founderTodo.create({
+    data: {
+      ownerId,
+      title: `Reach ${outreach.businessName}`,
+      detail: [outreach.businessArea, outreach.demoUrl].filter(Boolean).join(" · "),
+      category: "OUTREACH",
+      priority: "HIGH",
+      status: "PENDING",
+      dueDate: today,
+    },
+  });
+  await prisma.demoOutreach.update({ where: { id: outreach.id }, data: { todoId: todo.id } });
+  return todo.id;
+}
+
+async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnType<typeof cleanWrite>, skipIfPresent: boolean) {
+  const demoUrl = normalizeDemoUrl(input.demoUrl);
+  const existing = await prisma.demoOutreach.findUnique({ where: { demoUrl } });
+  if (existing) {
+    if (skipIfPresent) return { created: false, row: existing };
+    throw new HttpError(400, "That demo URL is already on the list");
+  }
+  const row = await prisma.demoOutreach.create({
+    data: {
+      ownerId,
+      businessName: input.businessName.trim(),
+      businessArea: (input.businessArea || "").trim(),
+      category: (input.category || "").trim(),
+      demoUrl,
+      contactPhone: (input.contactPhone || "").trim(),
+      contactEmail: (input.contactEmail || "").trim(),
+      outreachMessage: (input.outreachMessage || "").trim(),
+      status: "PENDING",
+    },
+  });
+  await ensureLinkedTodo(ownerId, row);
+  const fresh = await prisma.demoOutreach.findUniqueOrThrow({ where: { id: row.id } });
+  return { created: true, row: fresh };
+}
+
+export async function seedTodayDemoOutreach(ownerId: string) {
+  for (const item of TODAY_DEMO_OUTREACH) {
+    await insertOutreach(ownerId, item, true);
+  }
+}
+
+export async function listDemoOutreach(ownerId: string): Promise<DemoOutreachJSON[]> {
+  const rows = await prisma.demoOutreach.findMany({
+    where: { ownerId },
+    orderBy: [{ status: "asc" }, { createdAt: "asc" }],
+  });
+  return rows.map(toOutreachJSON);
+}
+
+export async function createDemoOutreach(actor: SessionUser, input: DemoOutreachWrite): Promise<DemoOutreachJSON> {
+  const data = cleanWrite(input, true);
+  const { row } = await insertOutreach(actor.id, data, false);
+  return toOutreachJSON(row);
+}
+
+export async function ingestDemoOutreach(items: DemoOutreachWrite[]) {
+  const ownerId = await founderOwnerId();
+  const results: { demoUrl: string; result: "created" | "skipped"; id: string; reason?: string }[] = [];
+  let created = 0;
+  let skipped = 0;
+  for (const item of items) {
+    const data = cleanWrite(item, true);
+    const outcome = await insertOutreach(ownerId, data, true);
+    if (outcome.created) {
+      created += 1;
+      results.push({ demoUrl: outcome.row.demoUrl, result: "created", id: outcome.row.id });
+    } else {
+      skipped += 1;
+      results.push({ demoUrl: outcome.row.demoUrl, result: "skipped", reason: "Duplicate demo URL", id: outcome.row.id });
+    }
+  }
+  return { created, skipped, results };
+}
+
+export async function updateDemoOutreach(actor: SessionUser, id: string, input: DemoOutreachWrite): Promise<DemoOutreachJSON> {
+  const current = await prisma.demoOutreach.findFirst({ where: { id, ownerId: actor.id } });
+  if (!current) throw new HttpError(404, "That demo outreach item is gone");
+  const data: {
+    businessName?: string;
+    businessArea?: string;
+    category?: string;
+    demoUrl?: string;
+    contactPhone?: string;
+    contactEmail?: string;
+    outreachMessage?: string;
+    status?: TodoStatus;
+    completedAt?: Date | null;
+  } = {};
+  if (input.businessName !== undefined || input.demoUrl !== undefined || input.outreachMessage !== undefined) {
+    const cleaned = cleanWrite(
+      {
+        businessName: input.businessName ?? current.businessName,
+        businessArea: input.businessArea ?? current.businessArea,
+        category: input.category ?? current.category,
+        demoUrl: input.demoUrl ?? current.demoUrl,
+        contactPhone: input.contactPhone ?? current.contactPhone,
+        contactEmail: input.contactEmail ?? current.contactEmail,
+        outreachMessage: input.outreachMessage ?? current.outreachMessage,
+      },
+      true,
+    );
+    if (cleaned.demoUrl !== current.demoUrl) {
+      const clash = await prisma.demoOutreach.findUnique({ where: { demoUrl: cleaned.demoUrl }, select: { id: true } });
+      if (clash) throw new HttpError(400, "That demo URL is already on the list");
+    }
+    Object.assign(data, cleaned);
+  } else {
+    if (input.businessArea !== undefined) data.businessArea = input.businessArea.trim().slice(0, 200);
+    if (input.category !== undefined) data.category = input.category.trim().slice(0, 80);
+    if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone.trim().slice(0, 80);
+    if (input.contactEmail !== undefined) data.contactEmail = input.contactEmail.trim().slice(0, 200);
+  }
+  if (input.status !== undefined) {
+    data.status = parseOutreachStatus(input.status);
+    data.completedAt = data.status === "DONE" ? current.completedAt ?? new Date() : null;
+  }
+  const row = await prisma.demoOutreach.update({ where: { id }, data });
+  if (row.todoId && input.status !== undefined) {
+    await prisma.founderTodo.update({
+      where: { id: row.todoId },
+      data: {
+        status: row.status,
+        completedAt: row.completedAt,
+      },
+    });
+  }
+  return toOutreachJSON(row);
+}
+
+export async function deleteDemoOutreach(actor: SessionUser, id: string): Promise<void> {
+  const current = await prisma.demoOutreach.findFirst({ where: { id, ownerId: actor.id } });
+  if (!current) throw new HttpError(404, "That demo outreach item is gone");
+  await prisma.demoOutreach.delete({ where: { id } });
+  if (current.todoId) {
+    await prisma.founderTodo.deleteMany({ where: { id: current.todoId, ownerId: actor.id } });
+  }
+}
+
+export async function syncOutreachFromTodo(todoId: string, status: TodoStatus, completedAt: Date | null) {
+  const linked = await prisma.demoOutreach.findUnique({ where: { todoId } });
+  if (!linked) return;
+  await prisma.demoOutreach.update({
+    where: { id: linked.id },
+    data: { status, completedAt },
+  });
+}
+
+export function parseIngestOutreachBody(body: unknown): DemoOutreachWrite[] {
+  const list = Array.isArray(body)
+    ? body
+    : body && typeof body === "object" && Array.isArray((body as { items?: unknown }).items)
+      ? (body as { items: unknown[] }).items
+      : body && typeof body === "object" && "demoUrl" in (body as object)
+        ? [body]
+        : null;
+  if (!list) throw new HttpError(400, "Send a demo outreach object or an array of them");
+  if (list.length === 0) throw new HttpError(400, "Send at least one demo outreach item");
+  if (list.length > 200) throw new HttpError(400, "Send at most 200 demo outreach items at a time");
+  return list as DemoOutreachWrite[];
+}
