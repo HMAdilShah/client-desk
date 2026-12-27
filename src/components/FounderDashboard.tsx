@@ -134,6 +134,7 @@ export function FounderDashboard() {
   const visibleTodos = useMemo(() => {
     if (!data) return [];
     return data.todos.filter((todo) => {
+      if (todo.category === "TRADING") return false;
       if (!showAllTodos && !filters.dueDate) {
         const activeToday = todo.dueDate === data.today;
         const carried = todo.carriedOver;
@@ -165,10 +166,10 @@ export function FounderDashboard() {
       };
       if (editing) {
         await api(`/api/founder/todos/${editing}`, { method: "PATCH", body: JSON.stringify(payload) });
-        notify("Task updated");
+        notify(form.category === "TRADING" ? "Trading task updated on the right" : "Task updated");
       } else {
         await api("/api/founder/todos", { method: "POST", body: JSON.stringify(payload) });
-        notify("Task added");
+        notify(form.category === "TRADING" ? "Trading task added on the right" : "Task added");
       }
       setEditing(null);
       setShowManualTodoForm(false);
@@ -399,7 +400,7 @@ export function FounderDashboard() {
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <select className="field" value={filters.category} onChange={(event) => setFilters({ ...filters, category: event.target.value as TodoCategoryKey | "" })}>
-            {CATEGORIES.map((item) => (
+            {CATEGORIES.filter((item) => item.key !== "TRADING").map((item) => (
               <option key={item.label} value={item.key}>{item.label}</option>
             ))}
           </select>
@@ -469,48 +470,6 @@ export function FounderDashboard() {
       </section>
 
       <section className="mt-4">
-        <TradeSignalsPanel
-          items={data.tradeSignals}
-          tab={tradeTab}
-          busy={busy}
-          onTab={setTradeTab}
-          onStatus={async (item, status, message) => {
-            const previous = data.tradeSignals;
-            const decidedAt = status === "pending" ? null : new Date().toISOString();
-            setData({
-              ...data,
-              tradeSignals: previous.map((signal) =>
-                signal.id === item.id ? { ...signal, status, decidedAt } : signal,
-              ),
-            });
-            setBusy(item.id);
-            try {
-              const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
-                method: "PATCH",
-                body: JSON.stringify({ id: item.id, status }),
-              });
-              setData((current) =>
-                current
-                  ? {
-                      ...current,
-                      tradeSignals: current.tradeSignals.map((signal) =>
-                        signal.id === result.signal.id ? result.signal : signal,
-                      ),
-                    }
-                  : current,
-              );
-              notify(message);
-            } catch (err) {
-              setData((current) => (current ? { ...current, tradeSignals: previous } : current));
-              notify(err instanceof Error ? err.message : "Could not update the trade signal");
-            } finally {
-              setBusy(null);
-            }
-          }}
-        />
-      </section>
-
-      <section className="mt-4">
         <DemoOutreachPanel
           items={data.demoOutreach}
           busy={busy}
@@ -558,10 +517,8 @@ export function FounderDashboard() {
       </section>
 
       <section className="mt-4 grid items-stretch gap-4 lg:grid-cols-2">
-        <div className="h-full">
-          <OutreachStatsCard data={data} />
-        </div>
         <div className="grid h-full gap-4">
+          <OutreachStatsCard data={data} />
           <LinkedInHelper
             data={data}
             busy={busy}
@@ -578,8 +535,10 @@ export function FounderDashboard() {
               }
             }}
           />
+        </div>
+        <div className="grid h-full gap-4">
           <TradingChecklist
-            todos={data.tradingTodos.filter((todo) => todo.dueDate === data.today || todo.carriedOver)}
+            todos={data.tradingTodos.filter((todo) => todo.status !== "DONE" || todo.dueDate === data.today || todo.carriedOver)}
             busy={busy}
             onToggle={(todo) =>
               patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
@@ -594,6 +553,45 @@ export function FounderDashboard() {
                 await refresh("Trading task added");
               } catch (err) {
                 notify(err instanceof Error ? err.message : "Could not add");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+          <TradeSignalsPanel
+            items={data.tradeSignals}
+            tab={tradeTab}
+            busy={busy}
+            onTab={setTradeTab}
+            onStatus={async (item, status, message) => {
+              const previous = data.tradeSignals;
+              const decidedAt = status === "pending" ? null : new Date().toISOString();
+              setData({
+                ...data,
+                tradeSignals: previous.map((signal) =>
+                  signal.id === item.id ? { ...signal, status, decidedAt } : signal,
+                ),
+              });
+              setBusy(item.id);
+              try {
+                const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
+                  method: "PATCH",
+                  body: JSON.stringify({ id: item.id, status }),
+                });
+                setData((current) =>
+                  current
+                    ? {
+                        ...current,
+                        tradeSignals: current.tradeSignals.map((signal) =>
+                          signal.id === result.signal.id ? result.signal : signal,
+                        ),
+                      }
+                    : current,
+                );
+                notify(message);
+              } catch (err) {
+                setData((current) => (current ? { ...current, tradeSignals: previous } : current));
+                notify(err instanceof Error ? err.message : "Could not update the trade signal");
               } finally {
                 setBusy(null);
               }
@@ -822,7 +820,7 @@ function TradeSignalsPanel({
       {visible.length === 0 ? (
         <p className="px-5 py-8 text-sm text-mute">No {tab} trade signals.</p>
       ) : (
-        <div className="grid items-stretch gap-4 p-5 lg:grid-cols-2">
+        <div className="grid items-stretch gap-4 p-5">
           {visible.map((item) => (
             <article key={item.id} className="flex h-full flex-col rounded-2xl border border-line bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -841,7 +839,7 @@ function TradeSignalsPanel({
                   </span>
                 </div>
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
                 <TradeLevel label="Entry" value={item.entry} />
                 <TradeLevel label="SL" value={item.sl} />
                 <TradeLevel label="TP1" value={item.tp1} />
@@ -1334,7 +1332,7 @@ function TradingChecklist({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-display text-2xl">Trading Checklist</h2>
-          <p className="mt-1 text-sm text-mute">Linked to Trading (Exness): setups, the 1 PM PKT brief, and buy zones.</p>
+          <p className="mt-1 text-sm text-mute">All trading todos stay here: setups, Ready tickets, trail updates, and buy zones.</p>
         </div>
         <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => setShowManual((openForm) => !openForm)}>
           {showManual ? "Hide manual form" : "+ Add manually"}
@@ -1372,7 +1370,17 @@ function TradingChecklist({
         ))}
       </ul>
       {done.length ? (
-        <p className="mt-3 text-xs text-mute">{done.length} trading task{done.length === 1 ? "" : "s"} done today or earlier.</p>
+        <ul className="mt-3 space-y-2">
+          {done.map((todo) => (
+            <li key={todo.id} className="flex items-start gap-2 rounded-xl border border-line bg-paper/60 px-3 py-2">
+              <button type="button" className="mt-0.5 h-5 w-5 shrink-0 rounded-full border border-pine bg-pine" aria-label="Reopen" onClick={() => onToggle(todo)} />
+              <div>
+                <p className="text-sm font-medium text-mute line-through">{todo.title}</p>
+                {todo.detail ? <p className="text-xs text-mute">{todo.detail}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   );

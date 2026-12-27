@@ -20,6 +20,20 @@ export const DEFAULT_DAILY_TEMPLATES: {
     priority: "HIGH",
   },
   {
+    key: "trading-ready",
+    title: "Check Ready tickets on the four desks",
+    detail: "Open the desks, review any Ready ticket, and place the Exness order yourself if you take it.",
+    category: "TRADING",
+    priority: "HIGH",
+  },
+  {
+    key: "trading-trail",
+    title: "Update placed trades that need a trail",
+    detail: "Check Placed and trailing. If a trade needs the stop moved, update it on Exness yourself.",
+    category: "TRADING",
+    priority: "HIGH",
+  },
+  {
     key: "outreach-leads",
     title: "Reach 10 new people today",
     detail: "Your daily target is 10 new outreach messages. Copy each ready message, send it yourself, then mark that person reached. Follow-ups are extra and do not count toward the 10.",
@@ -198,6 +212,9 @@ export async function ensureDailyTemplates(ownerId: string) {
 }
 
 const MANAGED_DAILY_KEYS = [
+  "trading-morning",
+  "trading-ready",
+  "trading-trail",
   "outreach-leads",
   "outreach-followups",
   "outreach-uae",
