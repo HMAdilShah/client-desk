@@ -84,6 +84,8 @@ export function FounderDashboard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState<string | null>(null);
+  const [showManualTodoForm, setShowManualTodoForm] = useState(false);
+  const [showManualTemplateForm, setShowManualTemplateForm] = useState(false);
   const [showAllTodos, setShowAllTodos] = useState(false);
   const [filters, setFilters] = useState({
     category: "" as TodoCategoryKey | "",
@@ -164,6 +166,7 @@ export function FounderDashboard() {
         notify("Task added");
       }
       setEditing(null);
+      setShowManualTodoForm(false);
       setForm({ ...emptyForm, dueDate: data?.today || "" });
       await load();
     } catch (err) {
@@ -175,6 +178,7 @@ export function FounderDashboard() {
 
   function startEdit(todo: FounderTodoJSON) {
     setEditing(todo.id);
+    setShowManualTodoForm(true);
     setForm({
       title: todo.title,
       detail: todo.detail,
@@ -205,6 +209,7 @@ export function FounderDashboard() {
       await api(`/api/founder/todos/${id}`, { method: "DELETE" });
       if (editing === id) {
         setEditing(null);
+        setShowManualTodoForm(false);
         setForm({ ...emptyForm, dueDate: data?.today || "" });
       }
       await refresh("Task deleted");
@@ -278,7 +283,7 @@ export function FounderDashboard() {
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Trade signals, demo outreach, repeating daily tasks, developer reports, Iqra&apos;s outreach, and LinkedIn for today.
+            {data.greeting}. Today&apos;s tasks are pushed here. Mark each one In Progress or Done. Trade signals, demo outreach, repeating daily tasks, developer reports, Iqra&apos;s outreach, and LinkedIn stay on this page.
           </p>
         </div>
         <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
@@ -428,16 +433,29 @@ export function FounderDashboard() {
       <section id="todo-form" className="card mt-4 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl">Founder todo</h2>
+            <h2 className="font-display text-2xl">Today&apos;s tasks</h2>
             <p className="text-sm text-mute">
-              Today&apos;s repeating tasks appear automatically. Unfinished earlier tasks stay here until you mark them done.
+              Your assistant pushes the list. Mark each task In Progress or Done. Repeating tasks still appear automatically, and unfinished earlier tasks stay until you mark them done.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-sm text-mute">
-            <input type="checkbox" checked={showAllTodos} onChange={(event) => setShowAllTodos(event.target.checked)} />
-            Show all dates
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="btn btn-ghost px-3 py-1.5 text-xs"
+              onClick={() => {
+                setShowManualTodoForm((open) => !open);
+                if (showManualTodoForm && !editing) setForm({ ...emptyForm, dueDate: data.today });
+              }}
+            >
+              {showManualTodoForm && !editing ? "Hide manual form" : "+ Add manually"}
+            </button>
+            <label className="flex items-center gap-2 text-sm text-mute">
+              <input type="checkbox" checked={showAllTodos} onChange={(event) => setShowAllTodos(event.target.checked)} />
+              Show all dates
+            </label>
+          </div>
         </div>
+        {showManualTodoForm || editing ? (
         <form onSubmit={saveTodo} className="mt-4 grid gap-3 md:grid-cols-2">
           <label className="md:col-span-2">
             <span className="label">Task</span>
@@ -486,20 +504,22 @@ export function FounderDashboard() {
           </label>
           <div className="flex flex-wrap gap-2 md:col-span-2">
             <button className="btn btn-primary" disabled={busy === "save"}>{editing ? "Save changes" : "Add task"}</button>
-            {editing ? (
+            {editing || showManualTodoForm ? (
               <button
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
                   setEditing(null);
+                  setShowManualTodoForm(false);
                   setForm({ ...emptyForm, dueDate: data.today });
                 }}
               >
-                Cancel edit
+                {editing ? "Cancel edit" : "Cancel"}
               </button>
             ) : null}
           </div>
         </form>
+        ) : null}
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <select className="field" value={filters.category} onChange={(event) => setFilters({ ...filters, category: event.target.value as TodoCategoryKey | "" })}>
@@ -561,9 +581,18 @@ export function FounderDashboard() {
                 <div className="flex flex-wrap gap-2">
                   {todo.status !== "IN_PROGRESS" && todo.status !== "DONE" ? (
                     <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "IN_PROGRESS" }, "In progress")}>
-                      Start
+                      In Progress
                     </button>
                   ) : null}
+                  {todo.status !== "DONE" ? (
+                    <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "DONE" }, "Done")}>
+                      Done
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "PENDING" }, "Reopened")}>
+                      Reopen
+                    </button>
+                  )}
                   <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => startEdit(todo)}>Edit</button>
                   <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => removeTodo(todo.id)}>Delete</button>
                 </div>
@@ -578,10 +607,13 @@ export function FounderDashboard() {
           templates={data.dailyTemplates}
           form={templateForm}
           editing={editingTemplate}
+          showForm={showManualTemplateForm}
           busy={busy}
+          onShowForm={setShowManualTemplateForm}
           onForm={setTemplateForm}
           onEdit={(template) => {
             setEditingTemplate(template.id);
+            setShowManualTemplateForm(true);
             setTemplateForm({
               title: template.title,
               detail: template.detail,
@@ -591,6 +623,7 @@ export function FounderDashboard() {
           }}
           onCancel={() => {
             setEditingTemplate(null);
+            setShowManualTemplateForm(false);
             setTemplateForm(emptyTemplate);
           }}
           onSave={async (event) => {
@@ -605,6 +638,7 @@ export function FounderDashboard() {
                 notify("Repeating task added");
               }
               setEditingTemplate(null);
+              setShowManualTemplateForm(false);
               setTemplateForm(emptyTemplate);
               await load();
             } catch (err) {
@@ -633,6 +667,7 @@ export function FounderDashboard() {
               await api(`/api/founder/daily-tasks/${template.id}`, { method: "DELETE" });
               if (editingTemplate === template.id) {
                 setEditingTemplate(null);
+                setShowManualTemplateForm(false);
                 setTemplateForm(emptyTemplate);
               }
               await refresh("Repeating task deleted");
@@ -1090,8 +1125,10 @@ function DailyTemplatesPanel({
   templates,
   form,
   editing,
+  showForm,
   busy,
   onForm,
+  onShowForm,
   onEdit,
   onCancel,
   onSave,
@@ -1101,8 +1138,10 @@ function DailyTemplatesPanel({
   templates: DailyTaskTemplateJSON[];
   form: typeof emptyTemplate;
   editing: string | null;
+  showForm: boolean;
   busy: string | null;
   onForm: (form: typeof emptyTemplate) => void;
+  onShowForm: (show: boolean) => void;
   onEdit: (template: DailyTaskTemplateJSON) => void;
   onCancel: () => void;
   onSave: (event: React.FormEvent) => Promise<void>;
@@ -1111,8 +1150,23 @@ function DailyTemplatesPanel({
 }) {
   return (
     <section className="card p-5">
-      <h2 className="font-display text-2xl">Manage Daily Repeating Tasks</h2>
-      <p className="text-sm text-mute">These tasks are created automatically every Pakistan day. Pause one to skip it, or add a new daily item.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display text-2xl">Manage Daily Repeating Tasks</h2>
+          <p className="text-sm text-mute">These tasks are created automatically every Pakistan day. Pause one to skip it. Add a new daily item only if you need to.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-ghost px-3 py-1.5 text-xs"
+          onClick={() => {
+            if (editing) onCancel();
+            else onShowForm(!showForm);
+          }}
+        >
+          {showForm || editing ? "Hide manual form" : "+ Add manually"}
+        </button>
+      </div>
+      {showForm || editing ? (
       <form onSubmit={onSave} className="mt-4 grid gap-3 md:grid-cols-2">
         <label className="md:col-span-2">
           <span className="label">Repeating task</span>
@@ -1140,11 +1194,12 @@ function DailyTemplatesPanel({
         </label>
         <div className="flex flex-wrap gap-2 md:col-span-2">
           <button className="btn btn-primary" disabled={busy === "template-save"}>{editing ? "Save repeating task" : "Add repeating task"}</button>
-          {editing ? (
-            <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel edit</button>
+          {editing || showForm ? (
+            <button type="button" className="btn btn-ghost" onClick={onCancel}>{editing ? "Cancel edit" : "Cancel"}</button>
           ) : null}
         </div>
       </form>
+      ) : null}
       <ul className="mt-4 divide-y divide-line">
         {templates.map((template) => (
           <li key={template.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
@@ -1245,12 +1300,21 @@ function TradingChecklist({
   onAdd: (title: string) => Promise<void>;
 }) {
   const [title, setTitle] = useState("");
+  const [showManual, setShowManual] = useState(false);
   const open = todos.filter((todo) => todo.status !== "DONE");
   const done = todos.filter((todo) => todo.status === "DONE");
   return (
-    <section className="card h-full p-5">
-      <h2 className="font-display text-2xl">Trading Checklist</h2>
-      <p className="mt-1 text-sm text-mute">Linked to Trading (Exness): setups, the 1 PM PKT brief, and buy zones.</p>
+    <section className="card p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl">Trading Checklist</h2>
+          <p className="mt-1 text-sm text-mute">Linked to Trading (Exness): setups, the 1 PM PKT brief, and buy zones.</p>
+        </div>
+        <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => setShowManual((openForm) => !openForm)}>
+          {showManual ? "Hide manual form" : "+ Add manually"}
+        </button>
+      </div>
+      {showManual ? (
       <form
         className="mt-4 flex gap-2"
         onSubmit={async (event) => {
@@ -1259,11 +1323,13 @@ function TradingChecklist({
           if (!next) return;
           await onAdd(next);
           setTitle("");
+          setShowManual(false);
         }}
       >
         <input className="field" placeholder="Add a trading task" value={title} onChange={(event) => setTitle(event.target.value)} />
         <button className="btn btn-primary shrink-0" disabled={busy === "trading-add"}>Add</button>
       </form>
+      ) : null}
       <ul className="mt-4 space-y-2">
         {open.length === 0 ? <li className="text-sm text-mute">No open trading tasks.</li> : null}
         {open.map((todo) => (

@@ -206,6 +206,7 @@ export async function listDailyTemplates(actor: SessionUser): Promise<DailyTaskT
 }
 
 export type TemplateWrite = {
+  key?: string;
   title?: string;
   detail?: string;
   category?: string;
@@ -213,16 +214,33 @@ export type TemplateWrite = {
   active?: boolean;
 };
 
+export type IngestTemplateResult = {
+  key: string;
+  result: "created" | "updated";
+  id: string;
+  template: DailyTaskTemplateJSON;
+};
+
+function cleanTemplateWrite(input: TemplateWrite, requireTitle: boolean) {
+  const title = (input.title || "").trim();
+  if (requireTitle && !title) throw new HttpError(400, "Write the repeating task");
+  if (title.length > 240) throw new HttpError(400, "Keep the title under 240 characters");
+  const detail = input.detail === undefined ? undefined : input.detail.trim();
+  if (detail && detail.length > 4000) throw new HttpError(400, "Keep the detail under 4000 characters");
+  const key = (input.key || "").trim();
+  if (key.length > 80) throw new HttpError(400, "Keep the repeating task key under 80 characters");
+  return { title, detail, key };
+}
+
 export async function createDailyTemplate(actor: SessionUser, input: TemplateWrite): Promise<DailyTaskTemplateJSON> {
   await ensureDailyTemplates(actor.id);
-  const title = (input.title || "").trim();
-  if (!title) throw new HttpError(400, "Write the repeating task");
-  if (title.length > 240) throw new HttpError(400, "Keep the title under 240 characters");
-  const detail = (input.detail || "").trim();
-  if (detail.length > 4000) throw new HttpError(400, "Keep the detail under 4000 characters");
-  let key = slugKey(title);
+  const cleaned = cleanTemplateWrite(input, true);
+  let key = cleaned.key || slugKey(cleaned.title);
   const taken = await prisma.dailyTaskTemplate.findFirst({ where: { ownerId: actor.id, key }, select: { id: true } });
-  if (taken) key = `${key}-${Date.now().toString(36)}`;
+  if (taken) {
+    if (cleaned.key) throw new HttpError(400, "That repeating task key is already on the list");
+    key = `${key}-${Date.now().toString(36)}`;
+  }
   const last = await prisma.dailyTaskTemplate.findFirst({
     where: { ownerId: actor.id },
     orderBy: { sortOrder: "desc" },
@@ -232,8 +250,8 @@ export async function createDailyTemplate(actor: SessionUser, input: TemplateWri
     data: {
       ownerId: actor.id,
       key,
-      title,
-      detail,
+      title: cleaned.title,
+      detail: cleaned.detail || "",
       category: parseCategory(input.category),
       priority: parsePriority(input.priority),
       active: input.active !== false,
@@ -242,6 +260,61 @@ export async function createDailyTemplate(actor: SessionUser, input: TemplateWri
   });
   await generateTodayRepeatingTasks(actor.id);
   return toTemplateJSON(row);
+}
+
+export function parseIngestTemplateBody(body: unknown): TemplateWrite[] {
+  const list = Array.isArray(body)
+    ? body
+    : body && typeof body === "object" && Array.isArray((body as { templates?: unknown }).templates)
+      ? (body as { templates: unknown[] }).templates
+      : body && typeof body === "object" && Array.isArray((body as { items?: unknown }).items)
+        ? (body as { items: unknown[] }).items
+        : body && typeof body === "object" && ("title" in (body as object) || "key" in (body as object))
+          ? [body]
+          : null;
+  if (!list) throw new HttpError(400, "Send a repeating task object or an array of them");
+  if (list.length === 0) throw new HttpError(400, "Send at least one repeating task");
+  if (list.length > 200) throw new HttpError(400, "Send at most 200 repeating tasks at a time");
+  return list as TemplateWrite[];
+}
+
+export async function upsertDailyTemplate(actor: SessionUser, input: TemplateWrite): Promise<IngestTemplateResult> {
+  await ensureDailyTemplates(actor.id);
+  const cleaned = cleanTemplateWrite(input, false);
+  const existing = cleaned.key
+    ? await prisma.dailyTaskTemplate.findFirst({ where: { ownerId: actor.id, key: cleaned.key } })
+    : cleaned.title
+      ? await prisma.dailyTaskTemplate.findFirst({ where: { ownerId: actor.id, title: cleaned.title } })
+      : null;
+  if (existing) {
+    const template = await updateDailyTemplate(actor, existing.id, {
+      title: cleaned.title || undefined,
+      detail: cleaned.detail,
+      category: input.category,
+      priority: input.priority,
+      active: input.active,
+    });
+    return { key: template.key, result: "updated", id: template.id, template };
+  }
+  if (!cleaned.title) throw new HttpError(400, "Write the repeating task");
+  const template = await createDailyTemplate(actor, { ...input, key: cleaned.key || undefined, title: cleaned.title });
+  return { key: template.key, result: "created", id: template.id, template };
+}
+
+export async function ingestDailyTemplates(
+  actor: SessionUser,
+  items: TemplateWrite[],
+): Promise<{ created: number; updated: number; results: IngestTemplateResult[] }> {
+  const results: IngestTemplateResult[] = [];
+  let created = 0;
+  let updated = 0;
+  for (const item of items) {
+    const outcome = await upsertDailyTemplate(actor, item);
+    if (outcome.result === "created") created += 1;
+    else updated += 1;
+    results.push(outcome);
+  }
+  return { created, updated, results };
 }
 
 export async function updateDailyTemplate(actor: SessionUser, id: string, input: TemplateWrite): Promise<DailyTaskTemplateJSON> {

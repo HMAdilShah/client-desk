@@ -132,3 +132,26 @@ export function assertIngest(authorization: string | null): void {
     throw new HttpError(401, "Unauthorized");
   }
 }
+
+export async function founderAdminUser(): Promise<SessionUser> {
+  const user = await prisma.user.findFirst({
+    where: { role: "ADMIN" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!user) throw new HttpError(500, "No admin is set up yet");
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    duty: user.duty,
+  };
+}
+
+export async function requireAdminOrIngest(authorization: string | null): Promise<SessionUser> {
+  if (authorization) {
+    assertIngest(authorization);
+    return founderAdminUser();
+  }
+  return requireAdmin();
+}

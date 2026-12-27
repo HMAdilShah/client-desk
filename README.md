@@ -22,7 +22,7 @@ cp .env.example .env
 | `DATABASE_URL` | Postgres connection string |
 | `ADMIN_EMAIL` | Email for the first admin (the owner) |
 | `ADMIN_PASSWORD` | Password for that admin. At least 8 characters |
-| `INGEST_TOKEN` | Secret the daily lead finder sends as a bearer token |
+| `INGEST_TOKEN` | Secret the daily lead finder and the assistant send as a bearer token |
 | `SESSION_SECRET` | Secret used to protect the login cookie. At least 16 characters, different from `INGEST_TOKEN` |
 
 Make the two secrets with:
@@ -287,13 +287,77 @@ Logging an outreach writes a timeline line and suggests the next follow-up three
 
 ## Founder dashboard
 
-`/founder` is the admin's daily command center. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Demo businesses live in `DemoOutreach`. Repeating daily tasks live in `DailyTaskTemplate`. Suggested trades live in `TradeSignal`. Those tables are added by the founder migrations. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
+`/founder` is the admin's daily command center. The assistant pushes tasks onto the checklist, and the admin mostly marks them In Progress or Done. Manual **Add task** and **Add repeating task** forms stay hidden behind **+ Add manually**. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Demo businesses live in `DemoOutreach`. Repeating daily tasks live in `DailyTaskTemplate`. Suggested trades live in `TradeSignal`. Those tables are added by the founder migrations. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
 
 Pakistan time (`Asia/Karachi`) decides today. The previous working day skips Sunday. Saturday still counts as a working day.
 
 When My Dashboard loads, it creates today's active repeating tasks if they are not already there, seeds the current Dubai demo outreach items if those demo URLs are missing, and keeps unfinished earlier tasks visible with a carried-over badge.
 
 Developers such as Azam, Adnan, and Hassan show attendance plus the previous working day and today work-report text. Iqra and other outreach teammates keep the leads-contacted / replies / proposals / won view.
+
+### GET and POST /api/founder/todos
+
+The assistant can list and push founder tasks with the same bearer token as lead ingest. An admin session cookie still works for the dashboard.
+
+```http
+Authorization: Bearer YOUR_INGEST_TOKEN
+```
+
+`GET` returns `{ "todos": [ ... ] }` for the owner admin and creates today's repeating tasks if they are missing.
+
+`POST` accepts one task object, an array of tasks, or `{ "tasks": [ ... ] }`. Repeated pushes skip a task that already has the same `routineKey` + `routineDate`, or the same `title` + `dueDate` when those are present. `dueDate` and `routineDate` use `YYYY-MM-DD`. If `dueDate` is omitted, today in Pakistan is used.
+
+```bash
+curl -s -X POST "$APP_URL/api/founder/todos" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Send the revised proposal to Acme",
+    "detail": "Include the Flutter timeline and the support retainer.",
+    "category": "OUTREACH",
+    "priority": "HIGH",
+    "dueDate": "2026-12-27",
+    "routineKey": "acme-proposal",
+    "routineDate": "2026-12-27"
+  }'
+```
+
+A single-object push returns `{ "todo": { ... }, "result": "created" | "skipped", "created": 1, "skipped": 0 }`. An array returns `{ "created", "skipped", "results" }`.
+
+```bash
+curl -s -X POST "$APP_URL/api/founder/todos" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '[
+    { "title": "Review overnight trade notes", "category": "TRADING", "priority": "HIGH", "dueDate": "2026-12-27" },
+    { "title": "Call the Dubai salon lead", "category": "OUTREACH", "dueDate": "2026-12-27" }
+  ]'
+```
+
+### GET and POST /api/founder/daily-tasks
+
+The assistant can list and upsert repeating daily task templates with the same bearer token. `GET` returns `{ "templates": [ ... ] }`. `POST` accepts one object, an array, or `{ "templates": [ ... ] }`. Send optional `key` to upsert the same template on later pushes. If `key` is omitted, an existing template with the same title is updated.
+
+```bash
+curl -s "$APP_URL/api/founder/daily-tasks" \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+```bash
+curl -s -X POST "$APP_URL/api/founder/daily-tasks" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "key": "review-pipeline",
+    "title": "Review the open sales pipeline",
+    "detail": "Check overdue follow-ups and proposals waiting on a reply.",
+    "category": "OUTREACH",
+    "priority": "HIGH",
+    "active": true
+  }'
+```
+
+A single-object upsert returns `{ "template": { ... }, "result": "created" | "updated", "created": 1, "updated": 0 }`. After a create or update, today's instance of an active template is generated if it is not already on the list.
 
 ### POST /api/founder/demo-outreach
 
