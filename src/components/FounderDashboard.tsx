@@ -15,6 +15,8 @@ import type {
   TodoCategoryKey,
   TodoPriorityKey,
   TodoStatusKey,
+  TradeSignalJSON,
+  TradeSignalStatus,
 } from "@/lib/types";
 import { CopyButton, DueChip, PriorityPill, Skeleton, Toast } from "./ui";
 
@@ -68,6 +70,13 @@ const emptyTemplate = {
   priority: "MEDIUM" as TodoPriorityKey,
 };
 
+const TRADE_TABS: { key: TradeSignalStatus; label: string }[] = [
+  { key: "pending", label: "Pending" },
+  { key: "accepted", label: "Accepted" },
+  { key: "rejected", label: "Rejected" },
+  { key: "done", label: "Done" },
+];
+
 export function FounderDashboard() {
   const [data, setData] = useState<FounderDashboardJSON | null>(null);
   const [error, setError] = useState("");
@@ -87,9 +96,16 @@ export function FounderDashboard() {
   const [outreachForm, setOutreachForm] = useState(emptyOutreach);
   const [templateForm, setTemplateForm] = useState(emptyTemplate);
   const [editingTemplate, setEditingTemplate] = useState<string | null>(null);
+  const [tradeTab, setTradeTab] = useState<TradeSignalStatus>("pending");
 
   async function load() {
     const next = await api<FounderDashboardJSON>("/api/founder");
+    try {
+      const listed = await api<{ signals: TradeSignalJSON[] }>("/api/founder/trade-signals");
+      next.tradeSignals = listed.signals;
+    } catch {
+      next.tradeSignals = next.tradeSignals || [];
+    }
     setData(next);
     setForm((current) => ({ ...current, dueDate: current.dueDate || next.today }));
   }
@@ -262,7 +278,7 @@ export function FounderDashboard() {
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Demo outreach, repeating daily tasks, developer reports, Iqra&apos;s outreach, and LinkedIn for today.
+            {data.greeting}. Trade signals, demo outreach, repeating daily tasks, developer reports, Iqra&apos;s outreach, and LinkedIn for today.
           </p>
         </div>
         <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
@@ -273,6 +289,48 @@ export function FounderDashboard() {
         <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" tone="clay" />
         <Stat label="Open tasks" value={data.taskCounts.open} hint={`${data.todos.length} total on the list`} />
         <Stat label="Demo outreach left" value={openOutreach} hint={`${data.demoOutreach.length} demo businesses`} tone="pine" />
+      </section>
+
+      <section className="mt-4">
+        <TradeSignalsPanel
+          items={data.tradeSignals}
+          tab={tradeTab}
+          busy={busy}
+          onTab={setTradeTab}
+          onStatus={async (item, status, message) => {
+            const previous = data.tradeSignals;
+            const decidedAt = status === "pending" ? null : new Date().toISOString();
+            setData({
+              ...data,
+              tradeSignals: previous.map((signal) =>
+                signal.id === item.id ? { ...signal, status, decidedAt } : signal,
+              ),
+            });
+            setBusy(item.id);
+            try {
+              const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
+                method: "PATCH",
+                body: JSON.stringify({ id: item.id, status }),
+              });
+              setData((current) =>
+                current
+                  ? {
+                      ...current,
+                      tradeSignals: current.tradeSignals.map((signal) =>
+                        signal.id === result.signal.id ? result.signal : signal,
+                      ),
+                    }
+                  : current,
+              );
+              notify(message);
+            } catch (err) {
+              setData((current) => (current ? { ...current, tradeSignals: previous } : current));
+              notify(err instanceof Error ? err.message : "Could not update the trade signal");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
       </section>
 
       <section className="mt-4">
@@ -669,6 +727,164 @@ function Stat({ label, value, hint, tone = "ink" }: { label: string; value: numb
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">{label}</p>
       <p className={`mt-2 font-display text-4xl tabular-nums ${color}`}>{value}</p>
       <p className="mt-1 text-sm text-mute">{hint}</p>
+    </div>
+  );
+}
+
+function categoryBadge(category: string) {
+  if (category === "v4-trial") return "🧪 v4 Trial";
+  if (category === "hedge-pairs") return "Hedge / Pairs";
+  return category;
+}
+
+function directionTone(direction: string) {
+  const raw = direction.trim().toLowerCase();
+  if (raw === "buy") return "bg-pine-soft text-pine-dark";
+  if (raw === "sell") return "bg-clay-soft text-clay";
+  return "bg-gold-soft text-gold";
+}
+
+function TradeSignalsPanel({
+  items,
+  tab,
+  busy,
+  onTab,
+  onStatus,
+}: {
+  items: TradeSignalJSON[];
+  tab: TradeSignalStatus;
+  busy: string | null;
+  onTab: (tab: TradeSignalStatus) => void;
+  onStatus: (item: TradeSignalJSON, status: TradeSignalStatus, message: string) => Promise<void>;
+}) {
+  const counts = {
+    pending: items.filter((item) => item.status === "pending").length,
+    accepted: items.filter((item) => item.status === "accepted").length,
+    rejected: items.filter((item) => item.status === "rejected").length,
+    done: items.filter((item) => item.status === "done").length,
+  };
+  const visible = items.filter((item) => item.status === tab);
+  return (
+    <section className="card overflow-hidden">
+      <div className="border-b border-line px-5 py-4">
+        <h2 className="font-display text-2xl">Trade Signals</h2>
+        <p className="text-sm text-mute">
+          Suggested v3, v4 Trial, and hedge/pair trades land here. Accept, reject, or mark done yourself.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+        {TRADE_TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`btn px-3 py-1.5 text-xs ${tab === item.key ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => onTab(item.key)}
+          >
+            {item.label} {counts[item.key]}
+          </button>
+        ))}
+      </div>
+      {visible.length === 0 ? (
+        <p className="px-5 py-8 text-sm text-mute">No {tab} trade signals.</p>
+      ) : (
+        <div className="grid gap-4 p-5 lg:grid-cols-2">
+          {visible.map((item) => (
+            <article key={item.id} className="rounded-2xl border border-line bg-white p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-xl">{item.symbol}</h3>
+                  <p className="text-sm text-mute">
+                    {item.timeframe} · {item.orderType} · Risk {item.risk}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${directionTone(item.direction)}`}>
+                    {item.direction}
+                  </span>
+                  <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">
+                    {categoryBadge(item.category)}
+                  </span>
+                </div>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+                <TradeLevel label="Entry" value={item.entry} />
+                <TradeLevel label="SL" value={item.sl} />
+                <TradeLevel label="TP1" value={item.tp1} />
+                <TradeLevel label="TP2" value={item.tp2} />
+                <TradeLevel label="TP3" value={item.tp3} />
+              </dl>
+              {item.cancelIf ? (
+                <p className="mt-3 text-sm text-mute">
+                  <span className="font-medium text-ink">Cancel / invalidation:</span> {item.cancelIf}
+                </p>
+              ) : null}
+              {item.notes ? <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{item.notes}</p> : null}
+              {item.decidedAt ? <p className="mt-2 text-xs text-mute">Updated {formatStamp(item.decidedAt)}</p> : null}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {item.status === "pending" ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary px-3 py-1.5 text-xs"
+                      disabled={busy === item.id}
+                      onClick={() => onStatus(item, "accepted", "Trade accepted")}
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger px-3 py-1.5 text-xs"
+                      disabled={busy === item.id}
+                      onClick={() => onStatus(item, "rejected", "Trade rejected")}
+                    >
+                      Reject
+                    </button>
+                  </>
+                ) : null}
+                {item.status === "accepted" ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary px-3 py-1.5 text-xs"
+                      disabled={busy === item.id}
+                      onClick={() => onStatus(item, "done", "Trade marked done")}
+                    >
+                      Mark Done
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost px-3 py-1.5 text-xs"
+                      disabled={busy === item.id}
+                      onClick={() => onStatus(item, "rejected", "Trade rejected")}
+                    >
+                      Reject
+                    </button>
+                  </>
+                ) : null}
+                {item.status === "rejected" || item.status === "done" ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost px-3 py-1.5 text-xs"
+                    disabled={busy === item.id}
+                    onClick={() => onStatus(item, "pending", "Moved back to pending")}
+                  >
+                    Move to Pending
+                  </button>
+                ) : null}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TradeLevel({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="rounded-lg bg-paper px-2 py-2">
+      <dt className="text-[11px] text-mute">{label}</dt>
+      <dd className="font-medium tabular-nums">{value || "—"}</dd>
     </div>
   );
 }
