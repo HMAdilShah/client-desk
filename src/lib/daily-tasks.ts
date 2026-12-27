@@ -54,6 +54,48 @@ export const DEFAULT_DAILY_TEMPLATES: {
     category: "AGENCY",
     priority: "HIGH",
   },
+  {
+    key: "inbound-agency-partners",
+    title: "Pitch 2 UK/Gulf marketing agencies (white-label / 15% referral)",
+    detail: "Message 2 non-technical social media, branding, or SEO agencies in regional UK, UAE, Saudi Arabia, or Qatar offering white-label Flutter/web builds or a 15% referral fee.",
+    category: "OUTREACH",
+    priority: "HIGH",
+  },
+  {
+    key: "inbound-app-teardown",
+    title: "Send 1 App Store / Play Store 1-star rescue video",
+    detail: "Pick 1 local Saudi, Qatar, UAE, or UK restaurant/clinic/salon app rated 2.0-3.5 stars, record a 60s screen teardown showing 2 fixes, and send to the founder on WhatsApp or LinkedIn.",
+    category: "OUTREACH",
+    priority: "HIGH",
+  },
+  {
+    key: "inbound-short-reel",
+    title: "Post 1 short Flutter demo Reel / TikTok / Short (30s)",
+    detail: "Share a 30s screen clip of a real POS, kitchen, delivery, or salon demo solving an owner pain point with WhatsApp CTA (+92 320 4878519).",
+    category: "AGENCY",
+    priority: "MEDIUM",
+  },
+  {
+    key: "inbound-hardware-suppliers",
+    title: "Contact 2 POS / salon / clinic equipment suppliers for referrals",
+    detail: "Reach out to thermal printer, POS hardware, clinic, or salon suppliers in Pakistan, UAE, Saudi, or UK offering a flat per-client referral commission.",
+    category: "OUTREACH",
+    priority: "MEDIUM",
+  },
+  {
+    key: "inbound-seo-calculator",
+    title: "Build or optimize 1 niche SEO calculator on zephyrsols.co.uk",
+    detail: "Ship or improve a problem-specific free tool (e.g. Talabat/Just Eat commission calculator, Saudi ZATCA QR generator, clinic no-show calculator) targeting the 5 focus markets.",
+    category: "AGENCY",
+    priority: "MEDIUM",
+  },
+  {
+    key: "inbound-flutter-oss",
+    title: "Spend 20 min on open-source Flutter starter kit (pub.dev / GitHub)",
+    detail: "Advance a practical Gulf/UK Flutter package (Saudi ZATCA QR widget, RTL POS thermal printer starter, or WhatsApp booking kit) to pull inbound founder/CTO leads.",
+    category: "AGENCY",
+    priority: "LOW",
+  },
 ];
 
 function slugKey(title: string) {
@@ -90,19 +132,30 @@ function toTemplateJSON(row: {
 }
 
 export async function ensureDailyTemplates(ownerId: string) {
-  const count = await prisma.dailyTaskTemplate.count({ where: { ownerId } });
-  if (count > 0) return;
+  const existing = await prisma.dailyTaskTemplate.findMany({
+    where: { ownerId },
+    select: { key: true, title: true, sortOrder: true },
+  });
+  const keys = new Set(existing.map((row) => row.key));
+  const titles = new Set(existing.map((row) => row.title));
+  const missing = DEFAULT_DAILY_TEMPLATES.filter((item) => !keys.has(item.key) && !titles.has(item.title));
+  if (missing.length === 0) return;
+  let sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1);
   await prisma.dailyTaskTemplate.createMany({
-    data: DEFAULT_DAILY_TEMPLATES.map((item, index) => ({
-      ownerId,
-      key: item.key,
-      title: item.title,
-      detail: item.detail,
-      category: item.category,
-      priority: item.priority,
-      active: true,
-      sortOrder: index,
-    })),
+    data: missing.map((item) => {
+      sortOrder += 1;
+      return {
+        ownerId,
+        key: item.key,
+        title: item.title,
+        detail: item.detail,
+        category: item.category,
+        priority: item.priority,
+        active: true,
+        sortOrder,
+      };
+    }),
+    skipDuplicates: true,
   });
 }
 

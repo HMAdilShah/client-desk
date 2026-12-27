@@ -184,6 +184,36 @@ export async function ensureFounderSchema() {
       await prisma.$executeRawUnsafe(
         `CREATE UNIQUE INDEX IF NOT EXISTS "DailyLinkedInPost_dateKey_key" ON "DailyLinkedInPost"("dateKey");`,
       );
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "TradeSignal" (
+          "id" TEXT NOT NULL,
+          "signalKey" TEXT NOT NULL,
+          "symbol" TEXT NOT NULL,
+          "category" TEXT NOT NULL DEFAULT 'v3',
+          "direction" TEXT NOT NULL,
+          "timeframe" TEXT NOT NULL DEFAULT '4H',
+          "orderType" TEXT NOT NULL DEFAULT 'limit',
+          "entry" TEXT NOT NULL,
+          "sl" TEXT NOT NULL,
+          "tp1" TEXT,
+          "tp2" TEXT,
+          "tp3" TEXT,
+          "risk" TEXT NOT NULL DEFAULT '1%',
+          "cancelIf" TEXT,
+          "notes" TEXT,
+          "status" TEXT NOT NULL DEFAULT 'pending',
+          "decidedAt" TIMESTAMP(3),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL,
+          CONSTRAINT "TradeSignal_pkey" PRIMARY KEY ("id")
+        );
+      `);
+      await prisma.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "TradeSignal_signalKey_key" ON "TradeSignal"("signalKey");`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE INDEX IF NOT EXISTS "TradeSignal_status_createdAt_idx" ON "TradeSignal"("status", "createdAt");`,
+      );
     })().catch((error) => {
       ready = null;
       throw error;

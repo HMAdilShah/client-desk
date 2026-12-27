@@ -282,12 +282,12 @@ Logging an outreach writes a timeline line and suggests the next follow-up three
 
 ## Roles
 
-- **Admin** can do everything, including adding and removing teammates and deleting a lead. The admin also has **My Dashboard**: demo website outreach, repeating daily tasks, developer work reports, Iqra's outreach performance, LinkedIn, and the trading checklist.
+- **Admin** can do everything, including adding and removing teammates and deleting a lead. The admin also has **My Dashboard**: trade signals, demo website outreach, repeating daily tasks, developer work reports, Iqra's outreach performance, LinkedIn, and the trading checklist.
 - **Member** can view and update leads, log activity, and assign work. A member cannot open Team, My Dashboard, or call the team or founder APIs.
 
 ## Founder dashboard
 
-`/founder` is the admin's daily command center. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Demo businesses live in `DemoOutreach`. Repeating daily tasks live in `DailyTaskTemplate`. Those tables are added by the founder migrations. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
+`/founder` is the admin's daily command center. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Demo businesses live in `DemoOutreach`. Repeating daily tasks live in `DailyTaskTemplate`. Suggested trades live in `TradeSignal`. Those tables are added by the founder migrations. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
 
 Pakistan time (`Asia/Karachi`) decides today. The previous working day skips Sunday. Saturday still counts as a working day.
 
@@ -304,6 +304,29 @@ Authorization: Bearer YOUR_INGEST_TOKEN
 ```
 
 The route dedupes on `demoUrl`. Send one object, an array, or `{ "items": [ ... ] }`.
+
+### POST /api/founder/trade-signals
+
+The trading bot can push suggested trades with the same bearer token. Send one object or an array. Each item is upserted on `signalKey` (or `symbol-direction-date` when the key is omitted). An existing accepted, rejected, or done status stays unless `forceStatus: true` is sent. The founder accepts, rejects, or marks a trade done from My Dashboard.
+
+```bash
+curl -s -X POST "$APP_URL/api/founder/trade-signals" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "signalKey": "ETHUSD-buy-2026-12-23",
+    "symbol": "ETHUSD",
+    "category": "v3",
+    "direction": "Buy",
+    "timeframe": "4H",
+    "orderType": "limit",
+    "entry": "3420",
+    "sl": "3360",
+    "tp1": "3480",
+    "tp2": "3540",
+    "risk": "1%"
+  }'
+```
 
 ### POST /api/founder/linkedin-post
 

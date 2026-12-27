@@ -140,6 +140,30 @@ export type DailyLinkedInPostJSON = {
   updatedAt: string;
 };
 
+export type TradeSignalStatus = "pending" | "accepted" | "rejected" | "done";
+
+export type TradeSignalJSON = {
+  id: string;
+  signalKey: string;
+  symbol: string;
+  category: string;
+  direction: string;
+  timeframe: string;
+  orderType: string;
+  entry: string;
+  sl: string;
+  tp1: string | null;
+  tp2: string | null;
+  tp3: string | null;
+  risk: string;
+  cancelIf: string | null;
+  notes: string | null;
+  status: TradeSignalStatus;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type DayMetricsJSON = {
   date: string;
   dateLabel: string;
@@ -229,6 +253,7 @@ export type FounderDashboardJSON = {
     ideas: LinkedInIdeaJSON[];
     post: DailyLinkedInPostJSON | null;
   };
+  tradeSignals: TradeSignalJSON[];
   taskCounts: {
     today: number;
     carriedOver: number;

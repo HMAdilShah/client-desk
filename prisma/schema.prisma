@@ -362,3 +362,27 @@ model DailyLinkedInPost {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }
+
+model TradeSignal {
+  id         String    @id @default(cuid())
+  signalKey  String    @unique
+  symbol     String
+  category   String    @default("v3")
+  direction  String
+  timeframe  String    @default("4H")
+  orderType  String    @default("limit")
+  entry      String
+  sl         String
+  tp1        String?
+  tp2        String?
+  tp3        String?
+  risk       String    @default("1%")
+  cancelIf   String?
+  notes      String?
+  status     String    @default("pending")
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, createdAt])
+}
