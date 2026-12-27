@@ -19,6 +19,14 @@ import type {
 } from "@/lib/types";
 import { CopyButton, PriorityPill, Skeleton, Toast } from "./ui";
 
+const TRADING_REVIEW_LINKS = [
+  { href: "https://hmadilshah.github.io/liquidity-pro-webapp/focus/", label: "Desk 1", detail: "XAUUSD, XAGUSD, BTCUSD, USDJPY" },
+  { href: "https://hmadilshah.github.io/liquidity-pro-webapp/focus2/", label: "Desk 2", detail: "EURUSD, GBPUSD, gas, oil, ETHUSD, stocks" },
+  { href: "https://hmadilshah.github.io/liquidity-pro-webapp/wide1/", label: "Desk 3", detail: "First half of the remaining names" },
+  { href: "https://hmadilshah.github.io/liquidity-pro-webapp/wide2/", label: "Desk 4", detail: "Second half of the remaining names" },
+  { href: "https://my.exness.com/", label: "Exness", detail: "Place and trail orders yourself" },
+] as const;
+
 const CATEGORIES: { key: TodoCategoryKey | ""; label: string }[] = [
   { key: "", label: "All categories" },
   { key: "TRADING", label: "Trading (Exness)" },
@@ -802,7 +810,7 @@ function TradeSignalsPanel({
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Trade Signals</h2>
         <p className="text-sm text-mute">
-          LiquidityPro Ready tickets land here from the four desks. Accept, reject, or mark done yourself. You still place the Exness order.
+          LiquidityPro Ready tickets land here from the four desks. Open Desk 1–4 from the Trading Checklist, then accept, reject, or mark done yourself. You still place the Exness order.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
@@ -1312,6 +1320,23 @@ function ChannelStat({ title, total, done, remaining }: { title: string; total: 
   );
 }
 
+function LinkedText({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        /^https?:\/\//.test(part) ? (
+          <a key={`${part}-${index}`} className="text-pine hover:underline" href={part} target="_blank" rel="noreferrer">
+            {part.replace(/^https:\/\//, "")}
+          </a>
+        ) : (
+          <span key={`${part}-${index}`}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 function TradingChecklist({
   todos,
   busy,
@@ -1332,11 +1357,25 @@ function TradingChecklist({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-display text-2xl">Trading Checklist</h2>
-          <p className="mt-1 text-sm text-mute">All trading todos stay here: setups, Ready tickets, trail updates, and buy zones.</p>
+          <p className="mt-1 text-sm text-mute">Review setups on the four desks, then place or trail the order yourself on Exness.</p>
         </div>
         <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => setShowManual((openForm) => !openForm)}>
           {showManual ? "Hide manual form" : "+ Add manually"}
         </button>
+      </div>
+      <div className="mt-4 rounded-2xl border border-line p-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">Where to review</p>
+        <ul className="mt-2 space-y-2">
+          {TRADING_REVIEW_LINKS.map((item) => (
+            <li key={item.href}>
+              <a className="text-sm font-medium text-pine hover:underline" href={item.href} target="_blank" rel="noreferrer">
+                {item.label}
+              </a>
+              <p className="text-xs text-mute">{item.detail}</p>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-mute">Ready tickets also land in Trade Signals below. Public desk prices are not Exness fills. Sat–Sun PKT the desks watch BTCUSD and ETHUSD only.</p>
       </div>
       {showManual ? (
       <form
@@ -1364,7 +1403,7 @@ function TradingChecklist({
               {todo.carriedOver && todo.carriedFrom ? (
                 <p className="text-xs text-clay">Carried over from {formatDateOnly(todo.carriedFrom)}</p>
               ) : null}
-              {todo.detail ? <p className="text-xs text-mute">{todo.detail}</p> : null}
+              {todo.detail ? <p className="text-xs text-mute"><LinkedText text={todo.detail} /></p> : null}
             </div>
           </li>
         ))}
@@ -1376,7 +1415,7 @@ function TradingChecklist({
               <button type="button" className="mt-0.5 h-5 w-5 shrink-0 rounded-full border border-pine bg-pine" aria-label="Reopen" onClick={() => onToggle(todo)} />
               <div>
                 <p className="text-sm font-medium text-mute line-through">{todo.title}</p>
-                {todo.detail ? <p className="text-xs text-mute">{todo.detail}</p> : null}
+                {todo.detail ? <p className="text-xs text-mute"><LinkedText text={todo.detail} /></p> : null}
               </div>
             </li>
           ))}

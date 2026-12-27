@@ -15,21 +15,21 @@ export const DEFAULT_DAILY_TEMPLATES: {
   {
     key: "trading-morning",
     title: "Review Exness setups and morning brief",
-    detail: "Check liquidity-sweep / OB swing signals, v4 trial setups, and long-term buy zones.",
+    detail: "Open the four LiquidityPro desks and review Ready, Behind ready, SMC, Stop entry, and Position tickets. Desk 1 https://hmadilshah.github.io/liquidity-pro-webapp/focus/ Desk 2 https://hmadilshah.github.io/liquidity-pro-webapp/focus2/ Desk 3 https://hmadilshah.github.io/liquidity-pro-webapp/wide1/ Desk 4 https://hmadilshah.github.io/liquidity-pro-webapp/wide2/. Ready tickets also land in Trade Signals on this dashboard. Place any order yourself on Exness https://my.exness.com/. Public desk prices are not Exness fills. Sat–Sun PKT the desks watch BTCUSD and ETHUSD only.",
     category: "TRADING",
     priority: "HIGH",
   },
   {
     key: "trading-ready",
     title: "Check Ready tickets on the four desks",
-    detail: "Open the desks, review any Ready ticket, and place the Exness order yourself if you take it.",
+    detail: "Open each desk and check Ready: Desk 1 https://hmadilshah.github.io/liquidity-pro-webapp/focus/ Desk 2 https://hmadilshah.github.io/liquidity-pro-webapp/focus2/ Desk 3 https://hmadilshah.github.io/liquidity-pro-webapp/wide1/ Desk 4 https://hmadilshah.github.io/liquidity-pro-webapp/wide2/. Ready tickets also appear in Trade Signals on this dashboard. If you take a ticket, place it yourself on Exness https://my.exness.com/.",
     category: "TRADING",
     priority: "HIGH",
   },
   {
     key: "trading-trail",
     title: "Update placed trades that need a trail",
-    detail: "Check Placed and trailing. If a trade needs the stop moved, update it on Exness yourself.",
+    detail: "On each desk, open Placed and trailing: Desk 1 https://hmadilshah.github.io/liquidity-pro-webapp/focus/ Desk 2 https://hmadilshah.github.io/liquidity-pro-webapp/focus2/ Desk 3 https://hmadilshah.github.io/liquidity-pro-webapp/wide1/ Desk 4 https://hmadilshah.github.io/liquidity-pro-webapp/wide2/. If a trade needs the stop moved, update it yourself on Exness https://my.exness.com/.",
     category: "TRADING",
     priority: "HIGH",
   },
@@ -224,7 +224,6 @@ const MANAGED_DAILY_KEYS = [
 ] as const;
 
 async function syncManagedDailyTemplates(ownerId: string) {
-  const today = dateOnlyToDate(karachiDate());
   for (const key of MANAGED_DAILY_KEYS) {
     const next = DEFAULT_DAILY_TEMPLATES.find((item) => item.key === key);
     if (!next) continue;
@@ -236,7 +235,7 @@ async function syncManagedDailyTemplates(ownerId: string) {
       data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
     });
     await prisma.founderTodo.updateMany({
-      where: { ownerId, routineKey: key, routineDate: today, status: { not: "DONE" } },
+      where: { ownerId, routineKey: key, status: { not: "DONE" } },
       data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
     });
   }
