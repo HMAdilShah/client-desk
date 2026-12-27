@@ -6,10 +6,37 @@ import { listTradeSignals, parseTradeSignalBody, patchTradeSignal, upsertTradeSi
 
 export const dynamic = "force-dynamic";
 
+const DESK_ORIGIN = "https://hmadilshah.github.io";
+
+function deskCors(req: Request): HeadersInit {
+  const origin = req.headers.get("origin") || "";
+  if (origin !== DESK_ORIGIN) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "content-type",
+    Vary: "Origin",
+  };
+}
+
+function withDeskCors(req: Request, response: NextResponse) {
+  const headers = deskCors(req);
+  for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
+  return response;
+}
+
+function fromLiquidityDesk(req: Request) {
+  return (req.headers.get("origin") || "") === DESK_ORIGIN;
+}
+
 async function allowIngestOrAdmin(req: Request) {
   const authorization = req.headers.get("authorization");
   if (authorization) assertIngest(authorization);
   else await requireAdmin();
+}
+
+export async function OPTIONS(req: Request) {
+  return new NextResponse(null, { status: 204, headers: deskCors(req) });
 }
 
 export async function GET(req: Request) {
@@ -27,12 +54,15 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     await ensureFounderSchema();
-    await allowIngestOrAdmin(req);
+    // The installed LiquidityPro desks post Ready tickets from GitHub Pages.
+    // Browser Origin cannot be set by page script. Other callers still need
+    // the ingest token or an admin session.
+    if (!fromLiquidityDesk(req)) await allowIngestOrAdmin(req);
     const body = await req.json().catch(() => null);
     const signals = await upsertTradeSignals(parseTradeSignalBody(body));
-    return NextResponse.json({ signals });
+    return withDeskCors(req, NextResponse.json({ signals }));
   } catch (error) {
-    return fail(error);
+    return withDeskCors(req, fail(error));
   }
 }
 

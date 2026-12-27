@@ -116,6 +116,23 @@ export function FounderDashboard() {
     load().catch((err) => setError(err instanceof Error ? err.message : "Could not load"));
   }, []);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      api<{ signals: TradeSignalJSON[] }>("/api/founder/trade-signals")
+        .then((listed) => {
+          setData((current) => {
+            if (!current) return current;
+            const previous = new Set((current.tradeSignals || []).map((signal) => signal.id));
+            const arrived = listed.signals.find((signal) => signal.status === "pending" && !previous.has(signal.id));
+            if (arrived) notify(`${arrived.direction} ${arrived.symbol} is ready`);
+            return { ...current, tradeSignals: listed.signals };
+          });
+        })
+        .catch(() => undefined);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   function notify(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
@@ -804,7 +821,7 @@ function TradeSignalsPanel({
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Trade Signals</h2>
         <p className="text-sm text-mute">
-          Suggested v3, v4 Trial, and hedge/pair trades land here. Accept, reject, or mark done yourself.
+          LiquidityPro Ready tickets land here from the four desks. Accept, reject, or mark done yourself. You still place the Exness order.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
