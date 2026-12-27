@@ -983,6 +983,33 @@ function copyLinkedInPost(content: string, hashtags: string | null) {
   return `${body}\n\n${tags}`;
 }
 
+function LinkedInImage({ src, alt, dateKey }: { src: string; alt: string; dateKey: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-line bg-paper">
+      {failed ? (
+        <p className="px-3 py-6 text-sm text-mute">The post image could not be previewed. Use Open or Download.</p>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={alt}
+          className="max-h-72 w-full object-contain bg-white"
+          onError={() => setFailed(true)}
+        />
+      )}
+      <div className="flex flex-wrap gap-2 px-3 py-2">
+        <a className="btn btn-ghost px-3 py-1.5 text-xs" href={src} target="_blank" rel="noreferrer">
+          Open
+        </a>
+        <a className="btn btn-ghost px-3 py-1.5 text-xs" href={src} download={`linkedin-${dateKey}`}>
+          Download
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function LinkedInHelper({
   data,
   busy,
@@ -1020,20 +1047,7 @@ function LinkedInHelper({
             </div>
             <CopyButton value={copyLinkedInPost(post.content, post.hashtags)} label="Copy Post" />
           </div>
-          {post.imageUrl ? (
-            <div className="mt-3 overflow-hidden rounded-xl border border-line bg-paper">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={post.imageUrl} alt={post.topic} className="max-h-72 w-full object-cover" />
-              <div className="flex flex-wrap gap-2 px-3 py-2">
-                <a className="btn btn-ghost px-3 py-1.5 text-xs" href={post.imageUrl} target="_blank" rel="noreferrer">
-                  Open
-                </a>
-                <a className="btn btn-ghost px-3 py-1.5 text-xs" href={post.imageUrl} download={`linkedin-${post.dateKey}`}>
-                  Download
-                </a>
-              </div>
-            </div>
-          ) : null}
+          {post.imageUrl ? <LinkedInImage src={post.imageUrl} alt={post.topic} dateKey={post.dateKey} /> : null}
           <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{post.content}</p>
           {post.hashtags ? <p className="mt-3 text-sm font-medium text-pine">{post.hashtags}</p> : null}
           <p className="mt-2 text-xs text-mute">{post.status === "posted" ? "Posted" : "Draft"}</p>
