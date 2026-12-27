@@ -42,9 +42,14 @@ const IDEAS: LinkedInIdea[] = [
       "Mention the ZephyrSols free SEO tools. A small useful tool can start a client conversation better than a generic 'we build apps' post.",
   },
   {
-    title: "Flutter + AI, kept practical",
+    title: "AI in Flutter delivery this week",
     prompt:
-      "Pick one current Flutter / mobile AI trend — on-device models, smarter search, or voice notes — and say where it would actually help a POS, clinic, or field app you have shipped.",
+      "Share what is current in Flutter and mobile AI right now: on-device models, coding agents, or smarter in-app search. Say how ZephyrSols uses that to ship POS, clinic, or field apps faster with fewer review cycles.",
+  },
+  {
+    title: "How AI shortens a client build",
+    prompt:
+      "Post a short field note: one place AI now saves hours on a Flutter project — specs, UI variants, test cases, or store copy — and one place a human still has to own the product decision.",
   },
   {
     title: "Kitchen display vs waiter tablet",
@@ -64,7 +69,7 @@ const IDEAS: LinkedInIdea[] = [
   {
     title: "A trend worth learning this week",
     prompt:
-      "Name one Flutter, mobile, or AI development trend you are studying this week, and tie it to a real portfolio piece — Scribes, EFUmHealth, Foxhills, Puhanch, GSSM, GigaTrack, or ZephyrSols.",
+      "Name the Flutter, mobile, or AI development trend people in this stack are sharing this week, and tie it to a real portfolio piece — Scribes, EFUmHealth, Foxhills, Puhanch, GSSM, GigaTrack, or ZephyrSols.",
   },
 ];
 

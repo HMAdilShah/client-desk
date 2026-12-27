@@ -39,6 +39,8 @@ export function filterLeads(leads: LeadJSON[], filters: LeadFilters, userId: str
       return false;
     }
     if (filters.contact === "direct" && !lead.hasDirectContact) return false;
+    if (filters.contact === "email" && !lead.email.trim()) return false;
+    if (filters.contact === "phone" && !(lead.phone.trim() || lead.whatsapp.trim())) return false;
     if (filters.contact === "missing" && lead.hasDirectContact) return false;
     if (filters.added === "today" && lead.dateAddedOn !== today) return false;
     if (filters.due) {

@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import { assertIngest, requireAdmin } from "@/lib/auth";
 import { ensureFounderSchema } from "@/lib/founder-schema";
-import { patchLinkedInPost, upsertLinkedInPost, type LinkedInPostWrite } from "@/lib/linkedin-post";
+import { getLinkedInPost, patchLinkedInPost, upsertLinkedInPost, type LinkedInPostWrite } from "@/lib/linkedin-post";
 import { fail } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
+
+async function allowIngestOrAdmin(req: Request) {
+  const authorization = req.headers.get("authorization");
+  if (authorization) assertIngest(authorization);
+  else await requireAdmin();
+}
 
 async function readBody(req: Request): Promise<LinkedInPostWrite> {
   const body = await req.json().catch(() => null);
@@ -14,12 +20,22 @@ async function readBody(req: Request): Promise<LinkedInPostWrite> {
   return body as LinkedInPostWrite;
 }
 
+export async function GET(req: Request) {
+  try {
+    await ensureFounderSchema();
+    await allowIngestOrAdmin(req);
+    const dateKey = new URL(req.url).searchParams.get("dateKey") || undefined;
+    const post = await getLinkedInPost(dateKey);
+    return NextResponse.json({ post });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 export async function POST(req: Request) {
   try {
     await ensureFounderSchema();
-    const authorization = req.headers.get("authorization");
-    if (authorization) assertIngest(authorization);
-    else await requireAdmin();
+    await allowIngestOrAdmin(req);
     let input: LinkedInPostWrite;
     try {
       input = await readBody(req);

@@ -282,16 +282,18 @@ Logging an outreach writes a timeline line and suggests the next follow-up three
 
 ## Roles
 
-- **Admin** can do everything, including adding and removing teammates and deleting a lead. The admin also has **My Dashboard**: trade signals, demo website outreach, repeating daily tasks, developer work reports, Iqra's outreach performance, LinkedIn, and the trading checklist.
-- **Member** can view and update leads, log activity, and assign work. A member cannot open Team, My Dashboard, or call the team or founder APIs.
+- **Admin** can do everything, including adding and removing teammates and deleting a lead. The admin also has **My Dashboard**: today's tasks with Mark Done, trade signals, bot-pushed demo website outreach, Marketing Manager outreach stats, repeating daily tasks, developer work reports, Iqra's outreach performance, LinkedIn, and the trading checklist.
+- **Member** can view and update leads, log activity, and assign work. A member whose duty is **OUTREACH** (the Marketing Manager) gets a daily outreach TODO queue on Home: email leads and WhatsApp/phone leads that still need contact or a follow-up. A member cannot open Team, My Dashboard, or call the team or founder APIs.
 
 ## Founder dashboard
 
-`/founder` is the admin's daily command center. The assistant pushes tasks onto the checklist, and the admin mostly marks them In Progress or Done. Manual **Add task** and **Add repeating task** forms stay hidden behind **+ Add manually**. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Demo businesses live in `DemoOutreach`. Repeating daily tasks live in `DailyTaskTemplate`. Suggested trades live in `TradeSignal`. Those tables are added by the founder migrations. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
+`/founder` is the admin's daily command center. The assistant pushes tasks onto the checklist, and the admin marks each one **Mark Done** for today. Manual **Add task** and **Add repeating task** forms stay hidden behind **+ Add manually**. Tasks are stored in `FounderTodo`. Marking a teammate's report reviewed is stored in `ReportReview`. Demo businesses live in `DemoOutreach` and are pushed by the assistant; the founder does not add them by hand. Repeating daily tasks live in `DailyTaskTemplate`. Suggested trades live in `TradeSignal`. Those tables are added by the founder migrations. Existing `/api/leads/ingest` and `/api/leads/export` routes are unchanged.
+
+Lead outreach execution is the Marketing Manager's job. `/founder` shows **Outreach Stats** only: total leads, done / contacted, remaining, plus email and WhatsApp/phone done vs not done.
 
 Pakistan time (`Asia/Karachi`) decides today. The previous working day skips Sunday. Saturday still counts as a working day.
 
-When My Dashboard loads, it creates today's active repeating tasks if they are not already there, seeds the current Dubai demo outreach items if those demo URLs are missing, and keeps unfinished earlier tasks visible with a carried-over badge.
+When My Dashboard loads, it creates today's active repeating tasks if they are not already there, seeds the current Dubai demo outreach items if those demo URLs are missing, and keeps unfinished earlier tasks visible with a carried-over badge. The repeating `outreach-leads` task is now **Review Marketing Manager outreach stats**, so the founder's own list stays on founder work.
 
 Developers such as Azam, Adnan, and Hassan show attendance plus the previous working day and today work-report text. Iqra and other outreach teammates keep the leads-contacted / replies / proposals / won view.
 
@@ -361,7 +363,7 @@ A single-object upsert returns `{ "template": { ... }, "result": "created" | "up
 
 ### POST /api/founder/demo-outreach
 
-The daily demo finder can push new demo businesses with the same bearer token as lead ingest:
+The daily demo finder can push new demo businesses with the same bearer token as lead ingest. `/founder` has no manual add form; the founder copies the message and marks each card **Mark Reached / Done**.
 
 ```http
 Authorization: Bearer YOUR_INGEST_TOKEN
@@ -392,10 +394,6 @@ curl -s -X POST "$APP_URL/api/founder/trade-signals" \
   }'
 ```
 
-### POST /api/founder/linkedin-post
-
-The daily LinkedIn drafter can upsert today's ready post with the same bearer token. `dateKey` defaults to today's Pakistan date. Admin session `PATCH` can mark `status: "posted"`, which also checks off today's Daily LinkedIn Post todo.
-
 ```bash
 curl -s -X POST "$APP_URL/api/founder/demo-outreach" \
   -H "Authorization: Bearer $INGEST_TOKEN" \
@@ -410,3 +408,23 @@ curl -s -X POST "$APP_URL/api/founder/demo-outreach" \
     "outreachMessage": "Hello, I made a starter demo website for you..."
   }'
 ```
+
+### GET and POST /api/founder/linkedin-post
+
+The daily LinkedIn drafter can upsert today's ready post with the same bearer token. `dateKey` defaults to today's Pakistan date. Optional `imageUrl` accepts an `https://` URL or a `data:image/...` URL. Optional `hashtags` accepts a string such as `"#Flutter #AI #MobileDev"` or an array of tags. `GET` returns `{ "post": ... }` for today, or `?dateKey=YYYY-MM-DD`. Admin session `PATCH` can mark `status: "posted"`, which also checks off today's Daily LinkedIn Post todo. **Copy Post** on `/founder` copies the post body and hashtags together.
+
+```bash
+curl -s -X POST "$APP_URL/api/founder/linkedin-post" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "topic": "AI in Flutter delivery this week",
+    "content": "On-device models and coding agents are changing how we ship POS and clinic apps...",
+    "trendSource": "https://example.com/flutter-ai",
+    "imageUrl": "https://example.com/linkedin/flutter-ai.png",
+    "hashtags": "#Flutter #AI #MobileDev",
+    "competitorAngle": "Studios that still write every screen by hand lose a day on boilerplate."
+  }'
+```
+
+`hashtags` may also be sent as `["Flutter", "AI", "MobileDev"]`.

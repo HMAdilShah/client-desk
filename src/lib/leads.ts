@@ -26,8 +26,8 @@ import {
   parsePriority,
   parseStatus,
 } from "./labels";
-import type { DashboardJSON, LeadJSON, PersonJSON } from "./types";
-import { isHttpUrl, normalizeUrl } from "./urls";
+import type { DashboardJSON, LeadJSON, OutreachQueueLeadJSON, PersonJSON } from "./types";
+import { isHttpUrl, mailLink, normalizeUrl, telLink, whatsAppLink } from "./urls";
 import type { IngestLeadInput } from "./validators";
 
 const leadInclude = {
@@ -474,6 +474,8 @@ export async function dashboardData(actor?: SessionUser): Promise<DashboardJSON>
     return (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9);
   });
 
+  const outreachQueue = buildOutreachQueue(visible, today);
+
   const byPerson = users
     .map((user) => {
       const mine = activities.filter((activity) => activity.userId === user.id);
@@ -499,7 +501,100 @@ export async function dashboardData(actor?: SessionUser): Promise<DashboardJSON>
     followUps,
     byPerson,
     weekActivity: activities.length,
+    outreachQueue,
   };
+}
+
+function toQueueLead(
+  lead: {
+    id: string;
+    clientName: string;
+    company: string;
+    location: string;
+    priority: string;
+    status: string;
+    nextFollowUp: Date | null;
+    email: string;
+    phone: string;
+    whatsapp: string;
+    need: string;
+    message: string;
+    assignee: { name: string } | null;
+  },
+  reason: "to_contact" | "follow_up",
+): OutreachQueueLeadJSON {
+  const email = Boolean(lead.email.trim());
+  const direct = Boolean(lead.phone.trim() || lead.whatsapp.trim());
+  return {
+    id: lead.id,
+    clientName: lead.clientName,
+    company: lead.company,
+    location: lead.location,
+    priority: PRIORITY_LABEL[lead.priority] || lead.priority,
+    status: STATUS_LABEL[lead.status] || lead.status,
+    nextFollowUp: lead.nextFollowUp ? dateToISODate(lead.nextFollowUp) : null,
+    email: lead.email,
+    phone: lead.phone,
+    whatsapp: lead.whatsapp,
+    hasDirectContact: hasDirectContact(lead),
+    assignee: lead.assignee?.name ?? null,
+    whatsappHref: whatsAppLink(lead.whatsapp || lead.phone, lead.message),
+    emailHref: mailLink(lead.email),
+    phoneHref: telLink(lead.phone),
+    need: lead.need,
+    message: lead.message,
+    channel: email && direct ? "both" : email ? "email" : "direct",
+    reason,
+  };
+}
+
+function queueRank(lead: { priority: string; nextFollowUp: Date | null }, today: string) {
+  const due = lead.nextFollowUp ? dateToISODate(lead.nextFollowUp) : null;
+  const overdue = due && due < today ? 0 : due === today ? 1 : 2;
+  return overdue * 10 + (PRIORITY_RANK[PRIORITY_LABEL[lead.priority] || lead.priority] ?? 9);
+}
+
+function buildOutreachQueue(
+  leads: {
+    id: string;
+    clientName: string;
+    company: string;
+    location: string;
+    priority: string;
+    status: string;
+    nextFollowUp: Date | null;
+    email: string;
+    phone: string;
+    whatsapp: string;
+    need: string;
+    message: string;
+    assignee: { name: string } | null;
+  }[],
+  today: string,
+): DashboardJSON["outreachQueue"] {
+  const needing = leads.filter((lead) => {
+    if (TERMINAL.has(lead.status)) return false;
+    const due = lead.nextFollowUp ? dateToISODate(lead.nextFollowUp) : null;
+    const followUpDue = Boolean(due && due <= today);
+    return lead.status === "TO_CONTACT" || followUpDue;
+  });
+  const ranked = [...needing].sort((a, b) => queueRank(a, today) - queueRank(b, today) || a.clientName.localeCompare(b.clientName));
+  const email = ranked
+    .filter((lead) => lead.email.trim())
+    .slice(0, 20)
+    .map((lead) => toQueueLead(lead, lead.status === "TO_CONTACT" ? "to_contact" : "follow_up"));
+  const directContact = ranked
+    .filter((lead) => lead.phone.trim() || lead.whatsapp.trim())
+    .slice(0, 20)
+    .map((lead) => toQueueLead(lead, lead.status === "TO_CONTACT" ? "to_contact" : "follow_up"));
+  const followUps = ranked
+    .filter((lead) => {
+      const due = lead.nextFollowUp ? dateToISODate(lead.nextFollowUp) : null;
+      return Boolean(due && due <= today && hasDirectContact(lead));
+    })
+    .slice(0, 20)
+    .map((lead) => toQueueLead(lead, "follow_up"));
+  return { email, directContact, followUps };
 }
 
 export async function ingestLeads(items: IngestLeadInput[]) {

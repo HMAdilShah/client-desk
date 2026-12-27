@@ -134,6 +134,8 @@ export type DailyLinkedInPostJSON = {
   competitorAngle: string | null;
   content: string;
   trendSource: string | null;
+  imageUrl: string | null;
+  hashtags: string | null;
   status: "draft" | "posted";
   postedAt: string | null;
   createdAt: string;
@@ -229,6 +231,27 @@ export type OutreachLeadJSON = {
   phoneHref: string | null;
 };
 
+export type OutreachChannelStatsJSON = {
+  total: number;
+  done: number;
+  remaining: number;
+};
+
+export type OutreachStatsJSON = {
+  total: number;
+  done: number;
+  remaining: number;
+  email: OutreachChannelStatsJSON;
+  directContact: OutreachChannelStatsJSON;
+};
+
+export type OutreachQueueLeadJSON = OutreachLeadJSON & {
+  need: string;
+  message: string;
+  channel: "email" | "direct" | "both";
+  reason: "to_contact" | "follow_up";
+};
+
 export type FounderDashboardJSON = {
   today: string;
   todayLabel: string;
@@ -245,6 +268,7 @@ export type FounderDashboardJSON = {
     dueToday: OutreachLeadJSON[];
     highPriority: OutreachLeadJSON[];
   };
+  outreachStats: OutreachStatsJSON;
   tradingTodos: FounderTodoJSON[];
   demoOutreach: DemoOutreachJSON[];
   dailyTemplates: DailyTaskTemplateJSON[];
@@ -280,4 +304,9 @@ export type DashboardJSON = {
     latest: { body: string; at: string } | null;
   }[];
   weekActivity: number;
+  outreachQueue: {
+    email: OutreachQueueLeadJSON[];
+    directContact: OutreachQueueLeadJSON[];
+    followUps: OutreachQueueLeadJSON[];
+  };
 };
