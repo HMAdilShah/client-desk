@@ -663,10 +663,10 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     },
     tradeSignals,
     taskCounts: {
-      today: todoJSON.filter((todo) => todo.dueDate === today).length,
-      carriedOver: todoJSON.filter((todo) => todo.carriedOver).length,
-      open: todoJSON.filter((todo) => todo.status !== "DONE").length,
-      doneToday: todoJSON.filter((todo) => todo.status === "DONE" && todo.dueDate === today).length,
+      today: todoJSON.filter((todo) => todo.dueDate === today && todo.category !== "TRADING").length,
+      carriedOver: todoJSON.filter((todo) => todo.carriedOver && todo.category !== "TRADING").length,
+      open: todoJSON.filter((todo) => todo.status !== "DONE" && todo.category !== "TRADING").length,
+      doneToday: todoJSON.filter((todo) => todo.status === "DONE" && todo.dueDate === today && todo.category !== "TRADING").length,
     },
   };
 }

@@ -293,13 +293,13 @@ export function FounderDashboard() {
   const followUpsDue = data.demoOutreach.filter((item) => item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= data.today).length;
 
   return (
-    <div data-testid="founder-dashboard" className="mx-auto max-w-6xl">
+    <div data-testid="founder-dashboard" className="mx-auto max-w-7xl">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Today&apos;s tasks are pushed here. Mark each one done when you finish it. Trade signals, demo outreach, repeating daily tasks, developer reports, Marketing Manager outreach stats, and LinkedIn stay on this page.
+            {data.greeting}. Other work stays on the left. Trading todos stay on the right. Mark each one done when you finish it.
           </p>
         </div>
         <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
@@ -312,12 +312,14 @@ export function FounderDashboard() {
         <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" />
       </section>
 
-      <section id="todo-form" className="card mt-4 p-5">
+      <section className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid gap-4">
+      <section id="todo-form" className="card p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl">Today&apos;s tasks</h2>
             <p className="text-sm text-mute">
-              Your assistant keeps adding today&apos;s list here so you stay focused. Mark each task done for today. Repeating tasks still appear automatically, and unfinished earlier tasks stay until you mark them done.
+              Outreach, team, and agency tasks stay here. Trading todos are added only on the right. Mark each task done for today.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -353,7 +355,7 @@ export function FounderDashboard() {
           <label>
             <span className="label">Category</span>
             <select className="field" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value as TodoCategoryKey })}>
-              {CATEGORIES.filter((item) => item.key).map((item) => (
+              {CATEGORIES.filter((item) => item.key && item.key !== "TRADING").map((item) => (
                 <option key={item.key} value={item.key}>{item.label}</option>
               ))}
             </select>
@@ -477,7 +479,7 @@ export function FounderDashboard() {
         </ul>
       </section>
 
-      <section className="mt-4">
+      <section>
         <DemoOutreachPanel
           items={data.demoOutreach}
           busy={busy}
@@ -524,7 +526,7 @@ export function FounderDashboard() {
         />
       </section>
 
-      <section className="mt-4 grid items-stretch gap-4 lg:grid-cols-2">
+      <section className="grid items-stretch gap-4">
         <div className="grid h-full gap-4">
           <OutreachStatsCard data={data} />
           <LinkedInHelper
@@ -544,73 +546,11 @@ export function FounderDashboard() {
             }}
           />
         </div>
-        <div className="grid h-full gap-4">
-          <TradingChecklist
-            todos={data.tradingTodos.filter((todo) => todo.status !== "DONE" || todo.dueDate === data.today || todo.carriedOver)}
-            busy={busy}
-            onToggle={(todo) =>
-              patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
-            }
-            onAdd={async (title) => {
-              setBusy("trading-add");
-              try {
-                await api("/api/founder/todos", {
-                  method: "POST",
-                  body: JSON.stringify({ title, category: "TRADING", priority: "HIGH", dueDate: data.today }),
-                });
-                await refresh("Trading task added");
-              } catch (err) {
-                notify(err instanceof Error ? err.message : "Could not add");
-              } finally {
-                setBusy(null);
-              }
-            }}
-          />
-          <TradeSignalsPanel
-            items={data.tradeSignals}
-            tab={tradeTab}
-            busy={busy}
-            onTab={setTradeTab}
-            onStatus={async (item, status, message) => {
-              const previous = data.tradeSignals;
-              const decidedAt = status === "pending" ? null : new Date().toISOString();
-              setData({
-                ...data,
-                tradeSignals: previous.map((signal) =>
-                  signal.id === item.id ? { ...signal, status, decidedAt } : signal,
-                ),
-              });
-              setBusy(item.id);
-              try {
-                const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
-                  method: "PATCH",
-                  body: JSON.stringify({ id: item.id, status }),
-                });
-                setData((current) =>
-                  current
-                    ? {
-                        ...current,
-                        tradeSignals: current.tradeSignals.map((signal) =>
-                          signal.id === result.signal.id ? result.signal : signal,
-                        ),
-                      }
-                    : current,
-                );
-                notify(message);
-              } catch (err) {
-                setData((current) => (current ? { ...current, tradeSignals: previous } : current));
-                notify(err instanceof Error ? err.message : "Could not update the trade signal");
-              } finally {
-                setBusy(null);
-              }
-            }}
-          />
-        </div>
       </section>
 
-      <section className="mt-4">
+      <section>
         <DailyTemplatesPanel
-          templates={data.dailyTemplates}
+          templates={data.dailyTemplates.filter((template) => template.category !== "TRADING")}
           form={templateForm}
           editing={editingTemplate}
           showForm={showManualTemplateForm}
@@ -686,7 +626,7 @@ export function FounderDashboard() {
         />
       </section>
 
-      <section className="card mt-4 overflow-hidden">
+      <section className="card overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
           <div>
             <h2 className="font-display text-2xl">Azam work report</h2>
@@ -726,7 +666,7 @@ export function FounderDashboard() {
         )}
       </section>
 
-      <section className="mt-4">
+      <section>
         <div className="mb-3">
           <h2 className="font-display text-2xl">Team reports and my actions</h2>
           <p className="text-sm text-mute">
@@ -754,6 +694,71 @@ export function FounderDashboard() {
             ))}
           </div>
         )}
+      </section>
+        </div>
+
+        <aside className="grid gap-4 lg:sticky lg:top-4">
+          <TradingChecklist
+            todos={data.tradingTodos.filter((todo) => todo.status !== "DONE" || todo.dueDate === data.today || todo.carriedOver)}
+            busy={busy}
+            onToggle={(todo) =>
+              patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
+            }
+            onAdd={async (title) => {
+              setBusy("trading-add");
+              try {
+                await api("/api/founder/todos", {
+                  method: "POST",
+                  body: JSON.stringify({ title, category: "TRADING", priority: "HIGH", dueDate: data.today }),
+                });
+                await refresh("Trading task added");
+              } catch (err) {
+                notify(err instanceof Error ? err.message : "Could not add");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+          <TradeSignalsPanel
+            items={data.tradeSignals}
+            tab={tradeTab}
+            busy={busy}
+            onTab={setTradeTab}
+            onStatus={async (item, status, message) => {
+              const previous = data.tradeSignals;
+              const decidedAt = status === "pending" ? null : new Date().toISOString();
+              setData({
+                ...data,
+                tradeSignals: previous.map((signal) =>
+                  signal.id === item.id ? { ...signal, status, decidedAt } : signal,
+                ),
+              });
+              setBusy(item.id);
+              try {
+                const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
+                  method: "PATCH",
+                  body: JSON.stringify({ id: item.id, status }),
+                });
+                setData((current) =>
+                  current
+                    ? {
+                        ...current,
+                        tradeSignals: current.tradeSignals.map((signal) =>
+                          signal.id === result.signal.id ? result.signal : signal,
+                        ),
+                      }
+                    : current,
+                );
+                notify(message);
+              } catch (err) {
+                setData((current) => (current ? { ...current, tradeSignals: previous } : current));
+                notify(err instanceof Error ? err.message : "Could not update the trade signal");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+        </aside>
       </section>
 
       <Toast message={toast} />
@@ -1232,7 +1237,7 @@ function DailyTemplatesPanel({
         <label>
           <span className="label">Category</span>
           <select className="field" value={form.category} onChange={(event) => onForm({ ...form, category: event.target.value as TodoCategoryKey })}>
-            {CATEGORIES.filter((item) => item.key).map((item) => (
+            {CATEGORIES.filter((item) => item.key && item.key !== "TRADING").map((item) => (
               <option key={item.key} value={item.key}>{item.label}</option>
             ))}
           </select>
@@ -1356,8 +1361,8 @@ function TradingChecklist({
     <section className="card flex h-full flex-col p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-display text-2xl">Trading Checklist</h2>
-          <p className="mt-1 text-sm text-mute">Review setups on the four desks, then place or trail the order yourself on Exness.</p>
+          <h2 className="font-display text-2xl">Trading todos</h2>
+          <p className="mt-1 text-sm text-mute">Only trading work is added here. Review setups on the four desks, then place or trail the order yourself on Exness.</p>
         </div>
         <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => setShowManual((openForm) => !openForm)}>
           {showManual ? "Hide manual form" : "+ Add manually"}
