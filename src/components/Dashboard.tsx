@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client-api";
 import { followUpLabel, formatDateOnly, formatStamp } from "@/lib/dates";
 import { PIPELINE, STATUS_LABEL, statusTone } from "@/lib/labels";
-import type { DashboardJSON } from "@/lib/types";
+import type { DashboardJSON, OutreachQueueLeadJSON } from "@/lib/types";
 import { useCurrentUser } from "./Shell";
 import { AttendanceStrip } from "./AttendanceView";
 import { Approvals } from "./Approvals";
@@ -89,7 +89,9 @@ export function Dashboard() {
       {me.role === "ADMIN" ? <Approvals /> : null}
 
       {leadsDesk ? <>
-      <section data-testid="followups" className="card overflow-hidden">
+      <OutreachTodoQueue data={data} busy={busy} onAct={act} />
+
+      <section data-testid="followups" className="card mt-4 overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
           <div>
             <h2 className="font-display text-2xl">Follow-ups due</h2>
@@ -180,6 +182,104 @@ export function Dashboard() {
       </> : null}
       <Toast message={toast} />
       <p className="sr-only">{formatDateOnly(data.today)}</p>
+    </div>
+  );
+}
+
+function OutreachTodoQueue({
+  data,
+  busy,
+  onAct,
+}: {
+  data: DashboardJSON;
+  busy: string | null;
+  onAct: (id: string, action: "contacted" | "reply" | "snooze" | "no_response") => void;
+}) {
+  const queue = data.outreachQueue || { email: [], directContact: [], followUps: [] };
+  return (
+    <section data-testid="outreach-todo-queue" className="card overflow-hidden">
+      <div className="border-b border-line px-5 py-4">
+        <h2 className="font-display text-2xl">Today&apos;s outreach TODO</h2>
+        <p className="text-sm text-mute">
+          Email leads and WhatsApp/phone leads that still need a first contact or a follow-up. Work the list, then mark contacted.
+        </p>
+      </div>
+      <QueueGroup
+        label={`Email leads · ${queue.email.length}`}
+        items={queue.email}
+        empty="No email leads waiting."
+        busy={busy}
+        onAct={onAct}
+      />
+      <QueueGroup
+        label={`Direct contact (WhatsApp/Phone) · ${queue.directContact.length}`}
+        items={queue.directContact}
+        empty="No WhatsApp or phone leads waiting."
+        busy={busy}
+        onAct={onAct}
+      />
+      <QueueGroup
+        label={`Follow-ups due · ${queue.followUps.length}`}
+        items={queue.followUps}
+        empty="No follow-ups due with a direct contact."
+        busy={busy}
+        onAct={onAct}
+      />
+    </section>
+  );
+}
+
+function QueueGroup({
+  label,
+  items,
+  empty,
+  busy,
+  onAct,
+}: {
+  label: string;
+  items: OutreachQueueLeadJSON[];
+  empty: string;
+  busy: string | null;
+  onAct: (id: string, action: "contacted" | "reply" | "snooze" | "no_response") => void;
+}) {
+  return (
+    <div className="border-b border-line last:border-b-0">
+      <p className="bg-paper/80 px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-mute">{label}</p>
+      {items.length === 0 ? <p className="px-5 py-4 text-sm text-mute">{empty}</p> : null}
+      <ul className="divide-y divide-line">
+        {items.map((item) => (
+          <li key={`${label}:${item.id}`} className="px-5 py-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`/leads?lead=${item.id}`} className="font-medium hover:text-pine">
+                {item.clientName}
+              </Link>
+              <PriorityPill priority={item.priority} />
+              <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">
+                {item.reason === "follow_up" ? "Follow-up" : "To contact"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-mute">
+              {[item.company && item.company !== item.clientName ? item.company : "", item.location, item.email, item.whatsapp || item.phone]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {item.need ? <p className="mt-1 line-clamp-2 text-sm text-mute">{item.need}</p> : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {item.emailHref ? (
+                <a className="btn btn-primary px-3 py-1.5 text-xs" href={item.emailHref}>Email</a>
+              ) : null}
+              {item.whatsappHref ? (
+                <a className="btn btn-primary px-3 py-1.5 text-xs" href={item.whatsappHref} target="_blank" rel="noreferrer">WhatsApp</a>
+              ) : null}
+              {item.phoneHref ? (
+                <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.phoneHref}>Call</a>
+              ) : null}
+              <Action label="Contacted" disabled={busy === `${item.id}:contacted`} onClick={() => onAct(item.id, "contacted")} />
+              <Link href={`/leads?lead=${item.id}`} className="btn btn-ghost px-3 py-1.5 text-xs">Open lead</Link>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

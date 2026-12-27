@@ -25,7 +25,7 @@ export function LeadsView() {
   const [creating, setCreating] = useState(false);
   const [filters, setFilters] = useState<LeadFilters>({
     ...emptyFilters,
-    status: params.get("status") || "",
+    status: params.get("status") || (user.duty === "OUTREACH" && !params.get("lead") && !params.get("due") ? "To contact" : ""),
     due: params.get("due") || "",
     added: params.get("added") || "",
     contact: params.get("contact") || "",
@@ -65,7 +65,7 @@ export function LeadsView() {
         <div>
           <h1 className="font-display text-4xl tracking-tight">Leads</h1>
           <p className="mt-1 text-sm text-mute">
-            {user.duty === "OUTREACH" ? "Your outreach list. " : ""}
+            {user.duty === "OUTREACH" ? "Your daily outreach TODO: email leads and WhatsApp/phone leads still needing contact. " : ""}
             {visible.length === leads.length ? `${leads.length} leads` : `${visible.length} of ${leads.length}`}
           </p>
         </div>
@@ -100,7 +100,7 @@ export function LeadsView() {
           onChange={(assigned) => setFilters({ ...filters, assigned })}
           options={[["" , "Anyone"], ["me", "Me"], ["none", "Unassigned"], ...people.map((person) => [person.id, person.name] as [string, string])]}
         />
-        <Filter label="Contact" value={filters.contact} onChange={(contact) => setFilters({ ...filters, contact })} options={[["", "Any contact"], ["direct", "Has direct contact"], ["missing", "No direct contact yet"]]} />
+        <Filter label="Contact" value={filters.contact} onChange={(contact) => setFilters({ ...filters, contact })} options={[["", "Any contact"], ["direct", "Has direct contact"], ["email", "Has email"], ["phone", "WhatsApp / phone"], ["missing", "No direct contact yet"]]} />
         <Filter label="Due" value={filters.due} onChange={(due) => setFilters({ ...filters, due })} options={[["", "Any follow-up"], ["overdue", "Overdue"], ["today", "Due today"], ["upcoming", "Next 7 days"], ["none", "No date"]]} />
         <Filter label="Sort" value={filters.sort} onChange={(sort) => setFilters({ ...filters, sort })} options={[["followUp", "Follow-up"], ["added", "Date added"], ["priority", "Priority"], ["name", "Name"], ["activity", "Last activity"]]} />
       </div>

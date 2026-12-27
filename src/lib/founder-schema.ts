@@ -174,6 +174,8 @@ export async function ensureFounderSchema() {
           "competitorAngle" TEXT,
           "content" TEXT NOT NULL,
           "trendSource" TEXT,
+          "imageUrl" TEXT,
+          "hashtags" TEXT,
           "status" TEXT NOT NULL DEFAULT 'draft',
           "postedAt" TIMESTAMP(3),
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -184,6 +186,8 @@ export async function ensureFounderSchema() {
       await prisma.$executeRawUnsafe(
         `CREATE UNIQUE INDEX IF NOT EXISTS "DailyLinkedInPost_dateKey_key" ON "DailyLinkedInPost"("dateKey");`,
       );
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DailyLinkedInPost" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DailyLinkedInPost" ADD COLUMN IF NOT EXISTS "hashtags" TEXT;`);
       await prisma.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "TradeSignal" (
           "id" TEXT NOT NULL,

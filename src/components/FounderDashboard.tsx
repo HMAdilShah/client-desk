@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client-api";
-import { followUpLabel, formatDateOnly, formatStamp } from "@/lib/dates";
+import { formatDateOnly, formatStamp } from "@/lib/dates";
 import type {
   DailyTaskTemplateJSON,
   DayMetricsJSON,
   DemoOutreachJSON,
   FounderDashboardJSON,
   FounderTodoJSON,
-  OutreachLeadJSON,
   TeamPersonJSON,
   TodoCategoryKey,
   TodoPriorityKey,
@@ -18,7 +17,7 @@ import type {
   TradeSignalJSON,
   TradeSignalStatus,
 } from "@/lib/types";
-import { CopyButton, DueChip, PriorityPill, Skeleton, Toast } from "./ui";
+import { CopyButton, PriorityPill, Skeleton, Toast } from "./ui";
 
 const CATEGORIES: { key: TodoCategoryKey | ""; label: string }[] = [
   { key: "", label: "All categories" },
@@ -53,16 +52,6 @@ const emptyForm = {
   linkedUserId: "",
 };
 
-const emptyOutreach = {
-  businessName: "",
-  businessArea: "",
-  category: "",
-  demoUrl: "",
-  contactPhone: "",
-  contactEmail: "",
-  outreachMessage: "",
-};
-
 const emptyTemplate = {
   title: "",
   detail: "",
@@ -95,7 +84,6 @@ export function FounderDashboard() {
     linkedUserId: "",
   });
   const [azamDay, setAzamDay] = useState<"previous" | "today" | "both">("both");
-  const [outreachForm, setOutreachForm] = useState(emptyOutreach);
   const [templateForm, setTemplateForm] = useState(emptyTemplate);
   const [editingTemplate, setEditingTemplate] = useState<string | null>(null);
   const [tradeTab, setTradeTab] = useState<TradeSignalStatus>("pending");
@@ -300,151 +288,17 @@ export function FounderDashboard() {
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Today&apos;s tasks are pushed here. Mark each one In Progress or Done. Trade signals, demo outreach, repeating daily tasks, developer reports, Iqra&apos;s outreach, and LinkedIn stay on this page.
+            {data.greeting}. Today&apos;s tasks are pushed here. Mark each one done when you finish it. Trade signals, demo outreach, repeating daily tasks, developer reports, Marketing Manager outreach stats, and LinkedIn stay on this page.
           </p>
         </div>
         <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} done today`} />
+        <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} / ${data.taskCounts.today} done today`} />
         <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" tone="clay" />
         <Stat label="Open tasks" value={data.taskCounts.open} hint={`${data.todos.length} total on the list`} />
         <Stat label="Demo outreach left" value={openOutreach} hint={`${data.demoOutreach.length} demo businesses`} tone="pine" />
-      </section>
-
-      <section className="mt-4">
-        <TradeSignalsPanel
-          items={data.tradeSignals}
-          tab={tradeTab}
-          busy={busy}
-          onTab={setTradeTab}
-          onStatus={async (item, status, message) => {
-            const previous = data.tradeSignals;
-            const decidedAt = status === "pending" ? null : new Date().toISOString();
-            setData({
-              ...data,
-              tradeSignals: previous.map((signal) =>
-                signal.id === item.id ? { ...signal, status, decidedAt } : signal,
-              ),
-            });
-            setBusy(item.id);
-            try {
-              const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
-                method: "PATCH",
-                body: JSON.stringify({ id: item.id, status }),
-              });
-              setData((current) =>
-                current
-                  ? {
-                      ...current,
-                      tradeSignals: current.tradeSignals.map((signal) =>
-                        signal.id === result.signal.id ? result.signal : signal,
-                      ),
-                    }
-                  : current,
-              );
-              notify(message);
-            } catch (err) {
-              setData((current) => (current ? { ...current, tradeSignals: previous } : current));
-              notify(err instanceof Error ? err.message : "Could not update the trade signal");
-            } finally {
-              setBusy(null);
-            }
-          }}
-        />
-      </section>
-
-      <section className="mt-4">
-        <DemoOutreachPanel
-          items={data.demoOutreach}
-          form={outreachForm}
-          busy={busy}
-          onForm={setOutreachForm}
-          onAdd={async (event) => {
-            event.preventDefault();
-            setBusy("outreach-add");
-            try {
-              await api("/api/founder/demo-outreach", { method: "POST", body: JSON.stringify(outreachForm) });
-              setOutreachForm(emptyOutreach);
-              await refresh("Demo outreach added");
-            } catch (err) {
-              notify(err instanceof Error ? err.message : "Could not add outreach");
-            } finally {
-              setBusy(null);
-            }
-          }}
-          onToggle={async (item) => {
-            setBusy(item.id);
-            try {
-              await api(`/api/founder/demo-outreach/${item.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({ status: item.status === "DONE" ? "PENDING" : "DONE" }),
-              });
-              await refresh(item.status === "DONE" ? "Outreach reopened" : "Marked reached");
-            } catch (err) {
-              notify(err instanceof Error ? err.message : "Could not update outreach");
-            } finally {
-              setBusy(null);
-            }
-          }}
-          onDelete={async (item) => {
-            setBusy(item.id);
-            try {
-              await api(`/api/founder/demo-outreach/${item.id}`, { method: "DELETE" });
-              await refresh("Demo outreach removed");
-            } catch (err) {
-              notify(err instanceof Error ? err.message : "Could not delete");
-            } finally {
-              setBusy(null);
-            }
-          }}
-        />
-      </section>
-
-      <section className="mt-4 grid gap-4 xl:grid-cols-5">
-        <div className="xl:col-span-3">
-          <OutreachStrip data={data} />
-        </div>
-        <div className="xl:col-span-2 space-y-4">
-          <LinkedInHelper
-            data={data}
-            busy={busy}
-            onDone={(todo) => patchTodo(todo.id, { status: "DONE" }, "LinkedIn post marked done")}
-            onPosted={async () => {
-              setBusy("linkedin-posted");
-              try {
-                await api("/api/founder/linkedin-post", { method: "PATCH", body: JSON.stringify({ status: "posted" }) });
-                await refresh("LinkedIn post marked posted");
-              } catch (err) {
-                notify(err instanceof Error ? err.message : "Could not mark the post");
-              } finally {
-                setBusy(null);
-              }
-            }}
-          />
-          <TradingChecklist
-            todos={data.tradingTodos.filter((todo) => todo.dueDate === data.today || todo.carriedOver)}
-            busy={busy}
-            onToggle={(todo) =>
-              patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
-            }
-            onAdd={async (title) => {
-              setBusy("trading-add");
-              try {
-                await api("/api/founder/todos", {
-                  method: "POST",
-                  body: JSON.stringify({ title, category: "TRADING", priority: "HIGH", dueDate: data.today }),
-                });
-                await refresh("Trading task added");
-              } catch (err) {
-                notify(err instanceof Error ? err.message : "Could not add");
-              } finally {
-                setBusy(null);
-              }
-            }}
-          />
-        </div>
       </section>
 
       <section id="todo-form" className="card mt-4 p-5">
@@ -452,10 +306,13 @@ export function FounderDashboard() {
           <div>
             <h2 className="font-display text-2xl">Today&apos;s tasks</h2>
             <p className="text-sm text-mute">
-              Your assistant pushes the list. Mark each task In Progress or Done. Repeating tasks still appear automatically, and unfinished earlier tasks stay until you mark them done.
+              Your assistant keeps adding today&apos;s list here so you stay focused. Mark each task done for today. Repeating tasks still appear automatically, and unfinished earlier tasks stay until you mark them done.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <p className="rounded-full bg-pine-soft px-3 py-1 text-sm font-semibold text-pine-dark">
+              {data.taskCounts.doneToday} / {data.taskCounts.today} done today
+            </p>
             <button
               type="button"
               className="btn btn-ghost px-3 py-1.5 text-xs"
@@ -571,16 +428,11 @@ export function FounderDashboard() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className={`h-5 w-5 rounded-full border ${todo.status === "DONE" ? "border-pine bg-pine" : "border-line bg-white"}`}
-                      aria-label={todo.status === "DONE" ? "Mark pending" : "Mark done"}
-                      disabled={busy === todo.id}
-                      onClick={() => patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")}
-                    />
                     <p className={`font-medium ${todo.status === "DONE" ? "text-mute line-through" : ""}`}>{todo.title}</p>
                     <PriorityPill priority={todo.priorityLabel === "Medium" ? "Med" : todo.priorityLabel} />
-                    <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">{todo.statusLabel}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${todo.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
+                      {todo.status === "DONE" ? "Done today" : todo.statusLabel}
+                    </span>
                     <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">{todo.categoryLabel}</span>
                     {todo.carriedOver && todo.carriedFrom ? (
                       <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-semibold text-clay">
@@ -596,14 +448,9 @@ export function FounderDashboard() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {todo.status !== "IN_PROGRESS" && todo.status !== "DONE" ? (
-                    <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "IN_PROGRESS" }, "In progress")}>
-                      In Progress
-                    </button>
-                  ) : null}
                   {todo.status !== "DONE" ? (
-                    <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "DONE" }, "Done")}>
-                      Done
+                    <button type="button" className="btn btn-primary px-4 py-2 text-sm" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "DONE" }, "Marked done for today")}>
+                      Mark Done
                     </button>
                   ) : (
                     <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "PENDING" }, "Reopened")}>
@@ -617,6 +464,125 @@ export function FounderDashboard() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="mt-4">
+        <TradeSignalsPanel
+          items={data.tradeSignals}
+          tab={tradeTab}
+          busy={busy}
+          onTab={setTradeTab}
+          onStatus={async (item, status, message) => {
+            const previous = data.tradeSignals;
+            const decidedAt = status === "pending" ? null : new Date().toISOString();
+            setData({
+              ...data,
+              tradeSignals: previous.map((signal) =>
+                signal.id === item.id ? { ...signal, status, decidedAt } : signal,
+              ),
+            });
+            setBusy(item.id);
+            try {
+              const result = await api<{ signal: TradeSignalJSON }>("/api/founder/trade-signals", {
+                method: "PATCH",
+                body: JSON.stringify({ id: item.id, status }),
+              });
+              setData((current) =>
+                current
+                  ? {
+                      ...current,
+                      tradeSignals: current.tradeSignals.map((signal) =>
+                        signal.id === result.signal.id ? result.signal : signal,
+                      ),
+                    }
+                  : current,
+              );
+              notify(message);
+            } catch (err) {
+              setData((current) => (current ? { ...current, tradeSignals: previous } : current));
+              notify(err instanceof Error ? err.message : "Could not update the trade signal");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
+      </section>
+
+      <section className="mt-4">
+        <DemoOutreachPanel
+          items={data.demoOutreach}
+          busy={busy}
+          onToggle={async (item) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: item.status === "DONE" ? "PENDING" : "DONE" }),
+              });
+              await refresh(item.status === "DONE" ? "Outreach reopened" : "Marked reached");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not update outreach");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onDelete={async (item) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, { method: "DELETE" });
+              await refresh("Demo outreach removed");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not delete");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
+      </section>
+
+      <section className="mt-4 grid gap-4 xl:grid-cols-5">
+        <div className="xl:col-span-3">
+          <OutreachStatsCard data={data} />
+        </div>
+        <div className="xl:col-span-2 space-y-4">
+          <LinkedInHelper
+            data={data}
+            busy={busy}
+            onDone={(todo) => patchTodo(todo.id, { status: "DONE" }, "LinkedIn post marked done")}
+            onPosted={async () => {
+              setBusy("linkedin-posted");
+              try {
+                await api("/api/founder/linkedin-post", { method: "PATCH", body: JSON.stringify({ status: "posted" }) });
+                await refresh("LinkedIn post marked posted");
+              } catch (err) {
+                notify(err instanceof Error ? err.message : "Could not mark the post");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+          <TradingChecklist
+            todos={data.tradingTodos.filter((todo) => todo.dueDate === data.today || todo.carriedOver)}
+            busy={busy}
+            onToggle={(todo) =>
+              patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
+            }
+            onAdd={async (title) => {
+              setBusy("trading-add");
+              try {
+                await api("/api/founder/todos", {
+                  method: "POST",
+                  body: JSON.stringify({ title, category: "TRADING", priority: "HIGH", dueDate: data.today }),
+                });
+                await refresh("Trading task added");
+              } catch (err) {
+                notify(err instanceof Error ? err.message : "Could not add");
+              } finally {
+                setBusy(null);
+              }
+            }}
+          />
+        </div>
       </section>
 
       <section className="mt-4">
@@ -943,18 +909,12 @@ function TradeLevel({ label, value }: { label: string; value: string | null }) {
 
 function DemoOutreachPanel({
   items,
-  form,
   busy,
-  onForm,
-  onAdd,
   onToggle,
   onDelete,
 }: {
   items: DemoOutreachJSON[];
-  form: typeof emptyOutreach;
   busy: string | null;
-  onForm: (form: typeof emptyOutreach) => void;
-  onAdd: (event: React.FormEvent) => Promise<void>;
   onToggle: (item: DemoOutreachJSON) => Promise<void>;
   onDelete: (item: DemoOutreachJSON) => Promise<void>;
 }) {
@@ -965,43 +925,10 @@ function DemoOutreachPanel({
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Demo Website Outreach</h2>
         <p className="text-sm text-mute">
-          Contact details and a ready message for each demo. Copy the message, open WhatsApp, reach the business, then mark it done.
+          Your assistant pushes each demo here. Copy the message, reach the business, then mark it reached.
         </p>
       </div>
-      <form onSubmit={onAdd} className="grid gap-3 border-b border-line p-5 md:grid-cols-2">
-        <label>
-          <span className="label">Business name</span>
-          <input className="field" value={form.businessName} onChange={(event) => onForm({ ...form, businessName: event.target.value })} required />
-        </label>
-        <label>
-          <span className="label">Area / city</span>
-          <input className="field" value={form.businessArea} onChange={(event) => onForm({ ...form, businessArea: event.target.value })} />
-        </label>
-        <label>
-          <span className="label">Category</span>
-          <input className="field" value={form.category} onChange={(event) => onForm({ ...form, category: event.target.value })} />
-        </label>
-        <label>
-          <span className="label">Live demo URL</span>
-          <input className="field" value={form.demoUrl} onChange={(event) => onForm({ ...form, demoUrl: event.target.value })} required />
-        </label>
-        <label>
-          <span className="label">Phone / WhatsApp</span>
-          <input className="field" value={form.contactPhone} onChange={(event) => onForm({ ...form, contactPhone: event.target.value })} />
-        </label>
-        <label>
-          <span className="label">Email</span>
-          <input className="field" value={form.contactEmail} onChange={(event) => onForm({ ...form, contactEmail: event.target.value })} />
-        </label>
-        <label className="md:col-span-2">
-          <span className="label">Outreach message</span>
-          <textarea className="field" rows={4} value={form.outreachMessage} onChange={(event) => onForm({ ...form, outreachMessage: event.target.value })} />
-        </label>
-        <div className="md:col-span-2">
-          <button className="btn btn-primary" disabled={busy === "outreach-add"}>Add demo outreach</button>
-        </div>
-      </form>
-      {items.length === 0 ? <p className="px-5 py-8 text-sm text-mute">No demo outreach items yet.</p> : null}
+      {items.length === 0 ? <p className="px-5 py-8 text-sm text-mute">No demo outreach items yet. New demos appear here when they are pushed.</p> : null}
       <div className="grid gap-4 p-5 lg:grid-cols-2">
         {[...open, ...done].map((item) => (
           <article key={item.id} className={`rounded-2xl border p-4 ${item.status === "DONE" ? "border-line bg-paper/60" : "border-line bg-white"}`}>
@@ -1011,7 +938,7 @@ function DemoOutreachPanel({
                 <p className="text-sm text-mute">{[item.businessArea, item.category].filter(Boolean).join(" · ")}</p>
               </div>
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
-                {item.statusLabel}
+                {item.status === "DONE" ? "Reached" : item.statusLabel}
               </span>
             </div>
             <a className="mt-2 inline-block text-sm font-medium text-pine hover:underline" href={item.demoUrl} target="_blank" rel="noreferrer">
@@ -1038,7 +965,7 @@ function DemoOutreachPanel({
             <div className="mt-3 flex flex-wrap gap-2">
               {item.outreachMessage ? <CopyButton value={item.outreachMessage} label="Copy Message" /> : null}
               {item.whatsappHref ? (
-                <a className="btn btn-primary px-3 py-1.5 text-xs" href={item.whatsappHref} target="_blank" rel="noreferrer">Open WhatsApp</a>
+                <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.whatsappHref} target="_blank" rel="noreferrer">Open WhatsApp</a>
               ) : null}
               {item.phoneHref ? (
                 <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.phoneHref}>Call</a>
@@ -1046,7 +973,12 @@ function DemoOutreachPanel({
               {item.emailHref ? (
                 <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.emailHref}>Email</a>
               ) : null}
-              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onToggle(item)}>
+              <button
+                type="button"
+                className={`btn px-4 py-2 text-sm ${item.status === "DONE" ? "btn-ghost" : "btn-primary"}`}
+                disabled={busy === item.id}
+                onClick={() => onToggle(item)}
+              >
                 {item.status === "DONE" ? "Mark pending" : "Mark Reached / Done"}
               </button>
               <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onDelete(item)}>
@@ -1057,6 +989,41 @@ function DemoOutreachPanel({
         ))}
       </div>
     </section>
+  );
+}
+
+function copyLinkedInPost(content: string, hashtags: string | null) {
+  const body = content.trim();
+  const tags = (hashtags || "").trim();
+  if (!tags) return body;
+  if (body.includes(tags)) return body;
+  return `${body}\n\n${tags}`;
+}
+
+function LinkedInImage({ src, alt, dateKey }: { src: string; alt: string; dateKey: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-line bg-paper">
+      {failed ? (
+        <p className="px-3 py-6 text-sm text-mute">The post image could not be previewed. Use Open or Download.</p>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={alt}
+          className="max-h-72 w-full object-contain bg-white"
+          onError={() => setFailed(true)}
+        />
+      )}
+      <div className="flex flex-wrap gap-2 px-3 py-2">
+        <a className="btn btn-ghost px-3 py-1.5 text-xs" href={src} target="_blank" rel="noreferrer">
+          Open
+        </a>
+        <a className="btn btn-ghost px-3 py-1.5 text-xs" href={src} download={`linkedin-${dateKey}`}>
+          Download
+        </a>
+      </div>
+    </div>
   );
 }
 
@@ -1078,7 +1045,7 @@ function LinkedInHelper({
     <section className="card p-5">
       <h2 className="font-display text-2xl">Daily LinkedIn Post</h2>
       <p className="mt-1 text-sm text-mute">
-        {post ? "Copy today's ready post, publish it, then mark it posted." : "Draft from your Flutter portfolio or a current mobile/AI trend, post, then mark done."}
+        {post ? "Copy today's ready post with hashtags, publish it with the image, then mark it posted." : "Share what is current in Flutter and AI this week, post, then mark done."}
       </p>
       <a className="btn btn-ghost mt-3 px-3 py-1.5 text-xs" href={data.linkedin.profileUrl} target="_blank" rel="noreferrer">
         Open LinkedIn
@@ -1095,9 +1062,11 @@ function LinkedInHelper({
                 </a>
               ) : null}
             </div>
-            <CopyButton value={post.content} label="Copy Post" />
+            <CopyButton value={copyLinkedInPost(post.content, post.hashtags)} label="Copy Post" />
           </div>
+          {post.imageUrl ? <LinkedInImage src={post.imageUrl} alt={post.topic} dateKey={post.dateKey} /> : null}
           <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{post.content}</p>
+          {post.hashtags ? <p className="mt-3 text-sm font-medium text-pine">{post.hashtags}</p> : null}
           <p className="mt-2 text-xs text-mute">{post.status === "posted" ? "Posted" : "Draft"}</p>
         </div>
       ) : (
@@ -1241,66 +1210,45 @@ function DailyTemplatesPanel({
   );
 }
 
-function OutreachStrip({ data }: { data: FounderDashboardJSON }) {
+function OutreachStatsCard({ data }: { data: FounderDashboardJSON }) {
+  const stats = data.outreachStats;
   return (
     <section className="card overflow-hidden">
       <div className="border-b border-line px-5 py-4">
-        <h2 className="font-display text-2xl">Today&apos;s Outreach Priorities</h2>
-        <p className="text-sm text-mute">Overdue follow-ups, follow-ups due today, and newest high-priority leads with a direct contact.</p>
+        <h2 className="font-display text-2xl">Outreach Stats</h2>
+        <p className="text-sm text-mute">
+          Marketing Manager progress at a glance. Email and WhatsApp/phone outreach stay on their daily TODO queue.
+        </p>
       </div>
-      <OutreachGroup label="Overdue follow-ups" items={data.outreach.overdue} today={data.today} empty="No overdue follow-ups." />
-      <OutreachGroup label="Due today" items={data.outreach.dueToday} today={data.today} empty="Nothing due today." />
-      <OutreachGroup label="Newest high-priority leads" items={data.outreach.highPriority} today={data.today} empty="No high-priority leads waiting with a direct contact." />
+      <div className="grid gap-3 p-5 sm:grid-cols-3">
+        <Metric label="Total leads" value={stats.total} />
+        <Metric label="Done / contacted" value={stats.done} />
+        <Metric label="Not done / remaining" value={stats.remaining} />
+      </div>
+      <div className="grid gap-4 border-t border-line p-5 md:grid-cols-2">
+        <ChannelStat
+          title="Email"
+          total={stats.email.total}
+          done={stats.email.done}
+          remaining={stats.email.remaining}
+        />
+        <ChannelStat
+          title="Direct Contact (WhatsApp/Phone)"
+          total={stats.directContact.total}
+          done={stats.directContact.done}
+          remaining={stats.directContact.remaining}
+        />
+      </div>
     </section>
   );
 }
 
-function OutreachGroup({
-  label,
-  items,
-  today,
-  empty,
-}: {
-  label: string;
-  items: OutreachLeadJSON[];
-  today: string;
-  empty: string;
-}) {
+function ChannelStat({ title, total, done, remaining }: { title: string; total: number; done: number; remaining: number }) {
   return (
-    <div className="border-b border-line last:border-b-0">
-      <p className="bg-paper/80 px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-mute">{label}</p>
-      {items.length === 0 ? <p className="px-5 py-4 text-sm text-mute">{empty}</p> : null}
-      <ul className="divide-y divide-line">
-        {items.map((item) => {
-          const due = item.nextFollowUp ? followUpLabel(item.nextFollowUp, today) : null;
-          return (
-            <li key={item.id} className="px-5 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/leads?lead=${item.id}`} className="font-medium hover:text-pine">{item.clientName}</Link>
-                <PriorityPill priority={item.priority} />
-                {due ? <DueChip tone={due.tone} text={due.text} /> : null}
-              </div>
-              <p className="mt-1 text-xs text-mute">
-                {[item.company && item.company !== item.clientName ? item.company : "", item.location, item.assignee ? `Assigned to ${item.assignee}` : ""]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {item.whatsappHref ? (
-                  <a className="btn btn-primary px-3 py-1.5 text-xs" href={item.whatsappHref} target="_blank" rel="noreferrer">WhatsApp</a>
-                ) : null}
-                {item.emailHref ? (
-                  <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.emailHref}>Email</a>
-                ) : null}
-                {item.phoneHref ? (
-                  <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.phoneHref}>Call</a>
-                ) : null}
-                <Link href={`/leads?lead=${item.id}`} className="btn btn-ghost px-3 py-1.5 text-xs">Open lead</Link>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+    <div className="rounded-2xl border border-line p-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">{title}</p>
+      <p className="mt-2 font-display text-3xl tabular-nums">{total}</p>
+      <p className="mt-1 text-sm text-mute">{done} done · {remaining} not done</p>
     </div>
   );
 }

@@ -357,6 +357,8 @@ model DailyLinkedInPost {
   competitorAngle String?
   content         String
   trendSource     String?
+  imageUrl        String?
+  hashtags        String?
   status          String    @default("draft")
   postedAt        DateTime?
   createdAt       DateTime  @default(now())

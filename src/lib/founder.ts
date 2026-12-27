@@ -32,6 +32,7 @@ import type {
   FounderDashboardJSON,
   FounderTodoJSON,
   OutreachLeadJSON,
+  OutreachStatsJSON,
   TeamPersonJSON,
   TodoCategoryKey,
   TodoPriorityKey,
@@ -401,6 +402,36 @@ function toOutreachLead(lead: {
   };
 }
 
+function hasEmail(lead: { email: string }) {
+  return Boolean(lead.email.trim());
+}
+
+function hasPhoneOrWhatsApp(lead: { phone: string; whatsapp: string }) {
+  return Boolean(lead.phone.trim() || lead.whatsapp.trim());
+}
+
+function channelStats(
+  leads: { status: string; email: string; phone: string; whatsapp: string }[],
+  match: (lead: { email: string; phone: string; whatsapp: string }) => boolean,
+) {
+  const scoped = leads.filter(match);
+  const remaining = scoped.filter((lead) => lead.status === "TO_CONTACT").length;
+  return { total: scoped.length, done: scoped.length - remaining, remaining };
+}
+
+function outreachStatsFrom(
+  leads: { status: string; email: string; phone: string; whatsapp: string }[],
+): OutreachStatsJSON {
+  const remaining = leads.filter((lead) => lead.status === "TO_CONTACT").length;
+  return {
+    total: leads.length,
+    done: leads.length - remaining,
+    remaining,
+    email: channelStats(leads, hasEmail),
+    directContact: channelStats(leads, hasPhoneOrWhatsApp),
+  };
+}
+
 async function dayMetrics(
   userId: string,
   date: string,
@@ -621,6 +652,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     azam: azamPerson,
     team,
     outreach: { overdue, dueToday, highPriority },
+    outreachStats: outreachStatsFrom(leads),
     tradingTodos: todoJSON.filter((todo) => todo.category === "TRADING"),
     demoOutreach,
     dailyTemplates,

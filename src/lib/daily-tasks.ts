@@ -21,8 +21,8 @@ export const DEFAULT_DAILY_TEMPLATES: {
   },
   {
     key: "outreach-leads",
-    title: "Contact top WhatsApp and email leads",
-    detail: "Prioritize direct WhatsApp, email, and phone leads, then warm follow-ups and proposals.",
+    title: "Review Marketing Manager outreach stats",
+    detail: "Check how many email and WhatsApp/phone leads are done versus remaining. Outreach execution stays with the Marketing Manager.",
     category: "OUTREACH",
     priority: "HIGH",
   },
@@ -131,6 +131,34 @@ function toTemplateJSON(row: {
   };
 }
 
+const LEGACY_OUTREACH_LEADS_TITLE = "Contact top WhatsApp and email leads";
+
+async function reframeOutreachLeadsTemplate(ownerId: string) {
+  const next = DEFAULT_DAILY_TEMPLATES.find((item) => item.key === "outreach-leads");
+  if (!next) return;
+  const current = await prisma.dailyTaskTemplate.findFirst({
+    where: { ownerId, key: "outreach-leads" },
+  });
+  if (!current) return;
+  if (current.title !== LEGACY_OUTREACH_LEADS_TITLE && current.title !== next.title) return;
+  if (current.title === next.title && current.detail === next.detail) return;
+  await prisma.dailyTaskTemplate.update({
+    where: { id: current.id },
+    data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
+  });
+  const today = dateOnlyToDate(karachiDate());
+  await prisma.founderTodo.updateMany({
+    where: {
+      ownerId,
+      routineKey: "outreach-leads",
+      routineDate: today,
+      status: { not: "DONE" },
+      title: LEGACY_OUTREACH_LEADS_TITLE,
+    },
+    data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
+  });
+}
+
 export async function ensureDailyTemplates(ownerId: string) {
   const existing = await prisma.dailyTaskTemplate.findMany({
     where: { ownerId },
@@ -139,24 +167,26 @@ export async function ensureDailyTemplates(ownerId: string) {
   const keys = new Set(existing.map((row) => row.key));
   const titles = new Set(existing.map((row) => row.title));
   const missing = DEFAULT_DAILY_TEMPLATES.filter((item) => !keys.has(item.key) && !titles.has(item.title));
-  if (missing.length === 0) return;
-  let sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1);
-  await prisma.dailyTaskTemplate.createMany({
-    data: missing.map((item) => {
-      sortOrder += 1;
-      return {
-        ownerId,
-        key: item.key,
-        title: item.title,
-        detail: item.detail,
-        category: item.category,
-        priority: item.priority,
-        active: true,
-        sortOrder,
-      };
-    }),
-    skipDuplicates: true,
-  });
+  if (missing.length > 0) {
+    let sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1);
+    await prisma.dailyTaskTemplate.createMany({
+      data: missing.map((item) => {
+        sortOrder += 1;
+        return {
+          ownerId,
+          key: item.key,
+          title: item.title,
+          detail: item.detail,
+          category: item.category,
+          priority: item.priority,
+          active: true,
+          sortOrder,
+        };
+      }),
+      skipDuplicates: true,
+    });
+  }
+  await reframeOutreachLeadsTemplate(ownerId);
 }
 
 export async function generateTodayRepeatingTasks(ownerId: string) {
