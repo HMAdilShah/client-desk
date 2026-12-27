@@ -6,6 +6,7 @@ import {
   dateToISODate,
   formatLongDate,
   greeting,
+  isISODate,
   karachiDate,
   karachiDayBounds,
   previousWorkingDay,
@@ -122,6 +123,16 @@ export type TodoWrite = {
   status?: string;
   dueDate?: string | null;
   linkedUserId?: string | null;
+  routineKey?: string | null;
+  routineDate?: string | null;
+};
+
+export type IngestTodoResult = {
+  title: string;
+  result: "created" | "skipped";
+  id: string;
+  todo: FounderTodoJSON;
+  reason?: string;
 };
 
 async function assertLinkedUser(id: string | null | undefined) {
@@ -134,29 +145,129 @@ async function assertLinkedUser(id: string | null | undefined) {
   return person.id;
 }
 
-export async function createFounderTodo(actor: SessionUser, input: TodoWrite): Promise<FounderTodoJSON> {
-  await readyFounder(actor);
+function cleanTodoWrite(input: TodoWrite) {
   const title = (input.title || "").trim();
   if (!title) throw new HttpError(400, "Write the task");
   if (title.length > 240) throw new HttpError(400, "Keep the title under 240 characters");
   const detail = (input.detail || "").trim();
   if (detail.length > 4000) throw new HttpError(400, "Keep the detail under 4000 characters");
-  const status = parseStatus(input.status);
+  const dueDate = input.dueDate ? input.dueDate : karachiDate();
+  if (!isISODate(dueDate)) throw new HttpError(400, "Use a YYYY-MM-DD date");
+  const routineKey = (input.routineKey || "").trim() || null;
+  if (routineKey && routineKey.length > 80) throw new HttpError(400, "Keep the routine key under 80 characters");
+  const routineDate = (input.routineDate || dueDate).trim();
+  if (routineKey && !isISODate(routineDate)) throw new HttpError(400, "Use a YYYY-MM-DD routine date");
+  return {
+    title,
+    detail,
+    category: parseCategory(input.category),
+    priority: parsePriority(input.priority),
+    status: parseStatus(input.status),
+    dueDate,
+    linkedUserId: input.linkedUserId,
+    routineKey,
+    routineDate: routineKey ? routineDate : null,
+  };
+}
+
+async function findDuplicateTodo(ownerId: string, input: ReturnType<typeof cleanTodoWrite>) {
+  if (input.routineKey && input.routineDate) {
+    const byRoutine = await prisma.founderTodo.findFirst({
+      where: {
+        ownerId,
+        routineKey: input.routineKey,
+        routineDate: dateOnlyToDate(input.routineDate),
+      },
+      include: todoInclude,
+    });
+    if (byRoutine) return byRoutine;
+  }
+  if (input.dueDate) {
+    return prisma.founderTodo.findFirst({
+      where: {
+        ownerId,
+        title: input.title,
+        dueDate: dateOnlyToDate(input.dueDate),
+      },
+      include: todoInclude,
+    });
+  }
+  return null;
+}
+
+export async function createFounderTodo(actor: SessionUser, input: TodoWrite): Promise<FounderTodoJSON> {
+  await readyFounder(actor);
+  const cleaned = cleanTodoWrite(input);
   const row = await prisma.founderTodo.create({
     data: {
       ownerId: actor.id,
-      title,
-      detail,
-      category: parseCategory(input.category),
-      priority: parsePriority(input.priority),
-      status,
-      dueDate: input.dueDate ? dateOnlyToDate(input.dueDate) : dateOnlyToDate(karachiDate()),
-      linkedUserId: await assertLinkedUser(input.linkedUserId),
-      completedAt: status === "DONE" ? new Date() : null,
+      title: cleaned.title,
+      detail: cleaned.detail,
+      category: cleaned.category,
+      priority: cleaned.priority,
+      status: cleaned.status,
+      dueDate: cleaned.dueDate ? dateOnlyToDate(cleaned.dueDate) : null,
+      linkedUserId: await assertLinkedUser(cleaned.linkedUserId),
+      routineKey: cleaned.routineKey,
+      routineDate: cleaned.routineDate ? dateOnlyToDate(cleaned.routineDate) : null,
+      completedAt: cleaned.status === "DONE" ? new Date() : null,
     },
     include: todoInclude,
   });
   return toTodoJSON(row, karachiDate());
+}
+
+export function parseIngestTodoBody(body: unknown): TodoWrite[] {
+  const list = Array.isArray(body)
+    ? body
+    : body && typeof body === "object" && Array.isArray((body as { tasks?: unknown }).tasks)
+      ? (body as { tasks: unknown[] }).tasks
+      : body && typeof body === "object" && Array.isArray((body as { items?: unknown }).items)
+        ? (body as { items: unknown[] }).items
+        : body && typeof body === "object" && "title" in (body as object)
+          ? [body]
+          : null;
+  if (!list) throw new HttpError(400, "Send a task object or an array of tasks");
+  if (list.length === 0) throw new HttpError(400, "Send at least one task");
+  if (list.length > 200) throw new HttpError(400, "Send at most 200 tasks at a time");
+  return list as TodoWrite[];
+}
+
+export async function ingestFounderTodos(
+  actor: SessionUser,
+  items: TodoWrite[],
+): Promise<{ created: number; skipped: number; results: IngestTodoResult[] }> {
+  await readyFounder(actor);
+  const today = karachiDate();
+  const results: IngestTodoResult[] = [];
+  let created = 0;
+  let skipped = 0;
+  for (const item of items) {
+    const cleaned = cleanTodoWrite(item);
+    const existing = await findDuplicateTodo(actor.id, cleaned);
+    if (existing) {
+      skipped += 1;
+      results.push({
+        title: existing.title,
+        result: "skipped",
+        id: existing.id,
+        todo: toTodoJSON(existing, today),
+        reason: cleaned.routineKey ? "Duplicate routine task" : "Duplicate title and due date",
+      });
+      continue;
+    }
+    const todo = await createFounderTodo(actor, {
+      ...item,
+      title: cleaned.title,
+      detail: cleaned.detail,
+      dueDate: cleaned.dueDate,
+      routineKey: cleaned.routineKey,
+      routineDate: cleaned.routineDate,
+    });
+    created += 1;
+    results.push({ title: todo.title, result: "created", id: todo.id, todo });
+  }
+  return { created, skipped, results };
 }
 
 export async function updateFounderTodo(actor: SessionUser, id: string, input: TodoWrite): Promise<FounderTodoJSON> {
