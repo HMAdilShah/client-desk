@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client-api";
-import { formatDateOnly, formatStamp } from "@/lib/dates";
+import { followUpLabel, formatDateOnly, formatStamp } from "@/lib/dates";
 import type {
   DailyTaskTemplateJSON,
   DayMetricsJSON,
@@ -270,7 +270,8 @@ export function FounderDashboard() {
       <div className="space-y-4">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-48" />
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Skeleton className="h-28" />
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />
@@ -279,7 +280,8 @@ export function FounderDashboard() {
     );
   }
 
-  const openOutreach = data.demoOutreach.filter((item) => item.status !== "DONE").length;
+  const reachedToday = data.demoOutreach.filter((item) => item.status === "DONE" && item.completedAt && karachiDay(item.completedAt) === data.today).length;
+  const followUpsDue = data.demoOutreach.filter((item) => item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= data.today).length;
 
   return (
     <div data-testid="founder-dashboard" className="mx-auto max-w-6xl">
@@ -294,11 +296,11 @@ export function FounderDashboard() {
         <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} / ${data.taskCounts.today} done today`} />
-        <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" tone="clay" />
-        <Stat label="Open tasks" value={data.taskCounts.open} hint={`${data.todos.length} total on the list`} />
-        <Stat label="Demo outreach left" value={openOutreach} hint={`${data.demoOutreach.length} demo businesses`} tone="pine" />
+        <Stat label="Outreach today" value={reachedToday} hint="Target 10 new people" tone="pine" />
+        <Stat label="Follow-ups due" value={followUpsDue} hint="Extra, after the first message" tone="clay" />
+        <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" />
       </section>
 
       <section id="todo-form" className="card mt-4 p-5">
@@ -512,6 +514,7 @@ export function FounderDashboard() {
         <DemoOutreachPanel
           items={data.demoOutreach}
           busy={busy}
+          today={data.today}
           onToggle={async (item) => {
             setBusy(item.id);
             try {
@@ -519,9 +522,23 @@ export function FounderDashboard() {
                 method: "PATCH",
                 body: JSON.stringify({ status: item.status === "DONE" ? "PENDING" : "DONE" }),
               });
-              await refresh(item.status === "DONE" ? "Outreach reopened" : "Marked reached");
+              await refresh(item.status === "DONE" ? "Outreach reopened" : "Marked reached. Follow-up is set for 3 days.");
             } catch (err) {
               notify(err instanceof Error ? err.message : "Could not update outreach");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onFollowUp={async (item, action) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ followUpAction: action }),
+              });
+              await refresh(action === "sent" ? "Follow-up marked sent" : "Follow-up closed");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not update the follow-up");
             } finally {
               setBusy(null);
             }
@@ -540,11 +557,11 @@ export function FounderDashboard() {
         />
       </section>
 
-      <section className="mt-4 grid gap-4 xl:grid-cols-5">
-        <div className="xl:col-span-3">
+      <section className="mt-4 grid items-stretch gap-4 lg:grid-cols-2">
+        <div className="h-full">
           <OutreachStatsCard data={data} />
         </div>
-        <div className="xl:col-span-2 space-y-4">
+        <div className="grid h-full gap-4">
           <LinkedInHelper
             data={data}
             busy={busy}
@@ -741,10 +758,10 @@ export function FounderDashboard() {
 function Stat({ label, value, hint, tone = "ink" }: { label: string; value: number; hint: string; tone?: "ink" | "clay" | "pine" }) {
   const color = tone === "clay" ? "text-clay" : tone === "pine" ? "text-pine" : "text-ink";
   return (
-    <div className="card p-4">
+    <div className="card flex h-full flex-col p-4">
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">{label}</p>
       <p className={`mt-2 font-display text-4xl tabular-nums ${color}`}>{value}</p>
-      <p className="mt-1 text-sm text-mute">{hint}</p>
+      <p className="mt-auto pt-1 text-sm text-mute">{hint}</p>
     </div>
   );
 }
@@ -805,9 +822,9 @@ function TradeSignalsPanel({
       {visible.length === 0 ? (
         <p className="px-5 py-8 text-sm text-mute">No {tab} trade signals.</p>
       ) : (
-        <div className="grid gap-4 p-5 lg:grid-cols-2">
+        <div className="grid items-stretch gap-4 p-5 lg:grid-cols-2">
           {visible.map((item) => (
-            <article key={item.id} className="rounded-2xl border border-line bg-white p-4">
+            <article key={item.id} className="flex h-full flex-col rounded-2xl border border-line bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="font-display text-xl">{item.symbol}</h3>
@@ -838,7 +855,7 @@ function TradeSignalsPanel({
               ) : null}
               {item.notes ? <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{item.notes}</p> : null}
               {item.decidedAt ? <p className="mt-2 text-xs text-mute">Updated {formatStamp(item.decidedAt)}</p> : null}
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-auto flex flex-wrap gap-2 pt-3">
                 {item.status === "pending" ? (
                   <>
                     <button
@@ -907,44 +924,66 @@ function TradeLevel({ label, value }: { label: string; value: string | null }) {
   );
 }
 
+function karachiDay(iso: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
 function DemoOutreachPanel({
   items,
+  today,
   busy,
   onToggle,
+  onFollowUp,
   onDelete,
 }: {
   items: DemoOutreachJSON[];
+  today: string;
   busy: string | null;
   onToggle: (item: DemoOutreachJSON) => Promise<void>;
+  onFollowUp: (item: DemoOutreachJSON, action: "sent" | "close") => Promise<void>;
   onDelete: (item: DemoOutreachJSON) => Promise<void>;
 }) {
+  const followUps = items.filter((item) => item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= today);
   const open = items.filter((item) => item.status !== "DONE");
-  const done = items.filter((item) => item.status === "DONE");
+  const waiting = items.filter((item) => item.status === "DONE" && !followUps.includes(item));
+  const ordered = [...followUps, ...open, ...waiting];
   return (
     <section className="card overflow-hidden">
       <div className="border-b border-line px-5 py-4">
-        <h2 className="font-display text-2xl">Demo Website Outreach</h2>
+        <h2 className="font-display text-2xl">Outreach</h2>
         <p className="text-sm text-mute">
-          Your assistant pushes each demo here. Copy the message, reach the business, then mark it reached.
+          Target 10 new people today. Follow-ups are extra. Copy the message, send it yourself, then mark it reached. A demo link appears only when a demo was approved.
         </p>
       </div>
-      {items.length === 0 ? <p className="px-5 py-8 text-sm text-mute">No demo outreach items yet. New demos appear here when they are pushed.</p> : null}
-      <div className="grid gap-4 p-5 lg:grid-cols-2">
-        {[...open, ...done].map((item) => (
-          <article key={item.id} className={`rounded-2xl border p-4 ${item.status === "DONE" ? "border-line bg-paper/60" : "border-line bg-white"}`}>
+      {items.length === 0 ? <p className="px-5 py-8 text-sm text-mute">No outreach items yet. New people appear here with a ready message.</p> : null}
+      <div className="grid items-stretch gap-4 p-5 lg:grid-cols-2">
+        {ordered.map((item) => {
+          const due = item.nextFollowUp ? followUpLabel(item.nextFollowUp, today) : null;
+          const followUpDue = item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= today;
+          return (
+          <article key={item.id} className={`flex h-full flex-col rounded-2xl border p-4 ${item.status === "DONE" ? "border-line bg-paper/60" : "border-line bg-white"}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="font-display text-xl">{item.businessName}</h3>
                 <p className="text-sm text-mute">{[item.businessArea, item.category].filter(Boolean).join(" · ")}</p>
               </div>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
-                {item.status === "DONE" ? "Reached" : item.statusLabel}
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${followUpDue ? "bg-clay-soft text-clay" : item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
+                {followUpDue ? "Follow-up due" : item.status === "DONE" ? "Reached" : item.statusLabel}
               </span>
             </div>
-            <a className="mt-2 inline-block text-sm font-medium text-pine hover:underline" href={item.demoUrl} target="_blank" rel="noreferrer">
-              Open live demo
-            </a>
-            <dl className="mt-3 space-y-1 text-sm">
+            {item.demoUrl ? (
+              <a className="mt-2 inline-block text-sm font-medium text-pine hover:underline" href={item.demoUrl} target="_blank" rel="noreferrer">
+                Open live demo
+              </a>
+            ) : (
+              <p className="mt-2 text-sm text-mute">No demo for this person.</p>
+            )}
+            <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
               {item.contactPhone ? (
                 <div>
                   <dt className="text-xs uppercase tracking-[0.14em] text-mute">Phone / WhatsApp</dt>
@@ -961,9 +1000,20 @@ function DemoOutreachPanel({
             {item.outreachMessage ? (
               <p className="mt-3 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 text-sm leading-6">{item.outreachMessage}</p>
             ) : null}
+            {item.status === "DONE" && item.followUpMessage && !item.followUpClosed ? (
+              <div className="mt-3 rounded-xl border border-line px-3 py-2">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">
+                  Follow-up {item.followUpCount > 0 ? `· sent ${item.followUpCount}` : ""} {due ? `· ${due.text}` : ""}
+                </p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{item.followUpMessage}</p>
+              </div>
+            ) : null}
             {item.completedAt ? <p className="mt-2 text-xs text-mute">Reached {formatStamp(item.completedAt)}</p> : null}
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-auto flex flex-wrap gap-2 pt-3">
               {item.outreachMessage ? <CopyButton value={item.outreachMessage} label="Copy Message" /> : null}
+              {item.status === "DONE" && item.followUpMessage && !item.followUpClosed ? (
+                <CopyButton value={item.followUpMessage} label="Copy Follow-up" />
+              ) : null}
               {item.whatsappHref ? (
                 <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.whatsappHref} target="_blank" rel="noreferrer">Open WhatsApp</a>
               ) : null}
@@ -981,12 +1031,23 @@ function DemoOutreachPanel({
               >
                 {item.status === "DONE" ? "Mark pending" : "Mark Reached / Done"}
               </button>
+              {followUpDue ? (
+                <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onFollowUp(item, "sent")}>
+                  Follow-up sent
+                </button>
+              ) : null}
+              {item.status === "DONE" && !item.followUpClosed ? (
+                <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onFollowUp(item, "close")}>
+                  Close follow-up
+                </button>
+              ) : null}
               <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onDelete(item)}>
                 Delete
               </button>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -1042,7 +1103,7 @@ function LinkedInHelper({
     ?? data.todos.find((item) => item.routineKey === "linkedin-post" && item.dueDate === data.today);
   const post = data.linkedin.post;
   return (
-    <section className="card p-5">
+    <section className="card flex h-full flex-col p-5">
       <h2 className="font-display text-2xl">Daily LinkedIn Post</h2>
       <p className="mt-1 text-sm text-mute">
         {post ? "Copy today's ready post with hashtags, publish it with the image, then mark it posted." : "Share what is current in Flutter and AI this week, post, then mark done."}
@@ -1213,7 +1274,7 @@ function DailyTemplatesPanel({
 function OutreachStatsCard({ data }: { data: FounderDashboardJSON }) {
   const stats = data.outreachStats;
   return (
-    <section className="card overflow-hidden">
+    <section className="card flex h-full flex-col overflow-hidden">
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Outreach Stats</h2>
         <p className="text-sm text-mute">
@@ -1269,7 +1330,7 @@ function TradingChecklist({
   const open = todos.filter((todo) => todo.status !== "DONE");
   const done = todos.filter((todo) => todo.status === "DONE");
   return (
-    <section className="card p-5">
+    <section className="card flex h-full flex-col p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-display text-2xl">Trading Checklist</h2>

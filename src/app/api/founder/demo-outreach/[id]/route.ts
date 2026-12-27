@@ -11,11 +11,13 @@ const patchSchema = z.object({
   businessName: z.string().trim().min(1).max(200).optional(),
   businessArea: z.string().trim().max(200).optional(),
   category: z.string().trim().max(80).optional(),
-  demoUrl: z.string().trim().min(1).max(2000).optional(),
+  demoUrl: z.string().trim().max(2000).optional(),
   contactPhone: z.string().trim().max(80).optional(),
   contactEmail: z.string().trim().max(200).optional(),
   outreachMessage: z.string().trim().max(4000).optional(),
+  followUpMessage: z.string().trim().max(4000).optional(),
   status: z.string().trim().optional(),
+  followUpAction: z.enum(["sent", "close"]).optional(),
 });
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {

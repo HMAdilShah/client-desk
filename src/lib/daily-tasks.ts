@@ -21,15 +21,22 @@ export const DEFAULT_DAILY_TEMPLATES: {
   },
   {
     key: "outreach-leads",
-    title: "Review Marketing Manager outreach stats",
-    detail: "Check how many email and WhatsApp/phone leads are done versus remaining. Outreach execution stays with the Marketing Manager.",
+    title: "Reach 10 new people today",
+    detail: "Your daily target is 10 new outreach messages. Copy each ready message, send it yourself, then mark that person reached. Follow-ups are extra and do not count toward the 10.",
+    category: "OUTREACH",
+    priority: "HIGH",
+  },
+  {
+    key: "outreach-followups",
+    title: "Send today's outreach follow-ups",
+    detail: "Open Outreach, copy each follow-up that is due, send it, then mark Follow-up sent. These sit on top of the 10 new people.",
     category: "OUTREACH",
     priority: "HIGH",
   },
   {
     key: "outreach-uae",
-    title: "Send UAE demo-site WhatsApp outreach",
-    detail: "Open Demo Website Outreach, copy each message, reach the business, then mark it done.",
+    title: "Check replies and move warm leads forward",
+    detail: "Read replies from people already contacted. If someone is interested, note the next step. Ask before any new demo is built.",
     category: "OUTREACH",
     priority: "HIGH",
   },
@@ -56,22 +63,22 @@ export const DEFAULT_DAILY_TEMPLATES: {
   },
   {
     key: "inbound-agency-partners",
-    title: "Pitch 2 UK/Gulf marketing agencies (white-label / 15% referral)",
-    detail: "Message 2 non-technical social media, branding, or SEO agencies in regional UK, UAE, Saudi Arabia, or Qatar offering white-label Flutter/web builds or a 15% referral fee.",
+    title: "Pitch 2 UK or Gulf marketing agencies",
+    detail: "Message 2 social media, branding, or SEO agencies about white-label builds or a 15% referral. Ask before a demo is made for either agency.",
     category: "OUTREACH",
     priority: "HIGH",
   },
   {
     key: "inbound-app-teardown",
-    title: "Send 1 App Store / Play Store 1-star rescue video",
-    detail: "Pick 1 local Saudi, Qatar, UAE, or UK restaurant/clinic/salon app rated 2.0-3.5 stars, record a 60s screen teardown showing 2 fixes, and send to the founder on WhatsApp or LinkedIn.",
+    title: "Review 1 weak local app before any rescue demo",
+    detail: "Pick 1 Saudi, Qatar, UAE, or UK restaurant, clinic, or salon app rated 2.0-3.5 stars. Note the two fixes. Ask before a demo or video is made.",
     category: "OUTREACH",
     priority: "HIGH",
   },
   {
     key: "inbound-short-reel",
     title: "Post 1 short Flutter demo Reel / TikTok / Short (30s)",
-    detail: "Share a 30s screen clip of a real POS, kitchen, delivery, or salon demo solving an owner pain point with WhatsApp CTA (+92 320 4878519).",
+    detail: "Share a 30s screen clip of a real POS, kitchen, delivery, or salon demo. Sign it as Adil from Zephyr Solutions, with WhatsApp +92 320 4878519.",
     category: "AGENCY",
     priority: "MEDIUM",
   },
@@ -187,6 +194,35 @@ export async function ensureDailyTemplates(ownerId: string) {
     });
   }
   await reframeOutreachLeadsTemplate(ownerId);
+  await syncManagedDailyTemplates(ownerId);
+}
+
+const MANAGED_DAILY_KEYS = [
+  "outreach-leads",
+  "outreach-followups",
+  "outreach-uae",
+  "inbound-agency-partners",
+  "inbound-app-teardown",
+  "inbound-short-reel",
+] as const;
+
+async function syncManagedDailyTemplates(ownerId: string) {
+  const today = dateOnlyToDate(karachiDate());
+  for (const key of MANAGED_DAILY_KEYS) {
+    const next = DEFAULT_DAILY_TEMPLATES.find((item) => item.key === key);
+    if (!next) continue;
+    const current = await prisma.dailyTaskTemplate.findFirst({ where: { ownerId, key } });
+    if (!current) continue;
+    if (current.title === next.title && current.detail === next.detail) continue;
+    await prisma.dailyTaskTemplate.update({
+      where: { id: current.id },
+      data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
+    });
+    await prisma.founderTodo.updateMany({
+      where: { ownerId, routineKey: key, routineDate: today, status: { not: "DONE" } },
+      data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
+    });
+  }
 }
 
 export async function generateTodayRepeatingTasks(ownerId: string) {

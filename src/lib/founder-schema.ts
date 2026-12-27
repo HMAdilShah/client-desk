@@ -102,7 +102,7 @@ export async function ensureFounderSchema() {
           "businessName" TEXT NOT NULL,
           "businessArea" TEXT NOT NULL DEFAULT '',
           "category" TEXT NOT NULL DEFAULT '',
-          "demoUrl" TEXT NOT NULL,
+          "demoUrl" TEXT,
           "contactPhone" TEXT NOT NULL DEFAULT '',
           "contactEmail" TEXT NOT NULL DEFAULT '',
           "outreachMessage" TEXT NOT NULL DEFAULT '',
@@ -212,6 +212,11 @@ export async function ensureFounderSchema() {
           CONSTRAINT "TradeSignal_pkey" PRIMARY KEY ("id")
         );
       `);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ALTER COLUMN "demoUrl" DROP NOT NULL;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "followUpMessage" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "followUpCount" INTEGER NOT NULL DEFAULT 0;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "nextFollowUp" DATE;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "followUpClosed" BOOLEAN NOT NULL DEFAULT false;`);
       await prisma.$executeRawUnsafe(
         `CREATE UNIQUE INDEX IF NOT EXISTS "TradeSignal_signalKey_key" ON "TradeSignal"("signalKey");`,
       );

@@ -11,7 +11,7 @@ const createSchema = z.object({
   businessName: z.string().trim().min(1, "Write the business name").max(200),
   businessArea: z.string().trim().max(200).optional(),
   category: z.string().trim().max(80).optional(),
-  demoUrl: z.string().trim().min(1, "Add the live demo URL").max(2000),
+  demoUrl: z.string().trim().max(2000).optional(),
   contactPhone: z.string().trim().max(80).optional(),
   contactEmail: z.string().trim().max(200).optional(),
   outreachMessage: z.string().trim().max(4000).optional(),

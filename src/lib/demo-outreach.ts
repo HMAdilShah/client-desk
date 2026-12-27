@@ -1,6 +1,6 @@
 import type { TodoStatus } from "@prisma/client";
 import { HttpError, type SessionUser } from "./auth";
-import { dateOnlyToDate, karachiDate } from "./dates";
+import { dateOnlyToDate, dateToISODate, karachiDate, suggestedFollowUp } from "./dates";
 import { prisma } from "./db";
 import { TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./demo-outreach-seed";
 import { TODO_STATUS_LABEL } from "./founder-meta";
@@ -15,7 +15,9 @@ export type DemoOutreachWrite = {
   contactPhone?: string;
   contactEmail?: string;
   outreachMessage?: string;
+  followUpMessage?: string;
   status?: string;
+  followUpAction?: string;
 };
 
 function parseOutreachStatus(value: string | undefined, fallback: TodoStatusKey = "PENDING"): TodoStatusKey {
@@ -30,10 +32,14 @@ function toOutreachJSON(row: {
   businessName: string;
   businessArea: string;
   category: string;
-  demoUrl: string;
+  demoUrl: string | null;
   contactPhone: string;
   contactEmail: string;
   outreachMessage: string;
+  followUpMessage: string;
+  followUpCount: number;
+  nextFollowUp: Date | null;
+  followUpClosed: boolean;
   status: TodoStatus;
   completedAt: Date | null;
   todoId: string | null;
@@ -45,10 +51,14 @@ function toOutreachJSON(row: {
     businessName: row.businessName,
     businessArea: row.businessArea,
     category: row.category,
-    demoUrl: row.demoUrl,
+    demoUrl: row.demoUrl || "",
     contactPhone: row.contactPhone,
     contactEmail: row.contactEmail,
     outreachMessage: row.outreachMessage,
+    followUpMessage: row.followUpMessage,
+    followUpCount: row.followUpCount,
+    nextFollowUp: row.nextFollowUp ? dateToISODate(row.nextFollowUp) : null,
+    followUpClosed: row.followUpClosed,
     status: row.status,
     statusLabel: row.status === "DONE" ? "Reached" : TODO_STATUS_LABEL[row.status],
     completedAt: row.completedAt?.toISOString() ?? null,
@@ -65,7 +75,6 @@ function cleanWrite(input: DemoOutreachWrite, requireAll: boolean) {
   const businessName = (input.businessName || "").trim();
   const demoUrl = normalizeDemoUrl(input.demoUrl || "");
   if (requireAll && !businessName) throw new HttpError(400, "Write the business name");
-  if (requireAll && !demoUrl) throw new HttpError(400, "Add the live demo URL");
   if (demoUrl && !isHttpUrl(demoUrl)) throw new HttpError(400, "Use an http or https demo URL");
   if (businessName.length > 200) throw new HttpError(400, "Keep the business name under 200 characters");
   const outreachMessage = (input.outreachMessage || "").trim();
@@ -78,7 +87,12 @@ function cleanWrite(input: DemoOutreachWrite, requireAll: boolean) {
     contactPhone: (input.contactPhone || "").trim().slice(0, 80),
     contactEmail: (input.contactEmail || "").trim().slice(0, 200),
     outreachMessage,
+    followUpMessage: (input.followUpMessage || "").trim().slice(0, 4000),
   };
+}
+
+function defaultFollowUpMessage(businessName: string) {
+  return `Assalamu Alaikum ${businessName} team, this is Adil from Zephyr Solutions. I am following up on my earlier message. If a short call is useful, I am available.`;
 }
 
 async function founderOwnerId() {
@@ -91,7 +105,7 @@ async function founderOwnerId() {
   return admin.id;
 }
 
-async function ensureLinkedTodo(ownerId: string, outreach: { id: string; businessName: string; businessArea: string; demoUrl: string; todoId: string | null }) {
+async function ensureLinkedTodo(ownerId: string, outreach: { id: string; businessName: string; businessArea: string; demoUrl: string | null; todoId: string | null }) {
   if (outreach.todoId) {
     const existing = await prisma.founderTodo.findUnique({ where: { id: outreach.todoId }, select: { id: true } });
     if (existing) return existing.id;
@@ -113,11 +127,13 @@ async function ensureLinkedTodo(ownerId: string, outreach: { id: string; busines
 }
 
 async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnType<typeof cleanWrite>, skipIfPresent: boolean) {
-  const demoUrl = normalizeDemoUrl(input.demoUrl);
-  const existing = await prisma.demoOutreach.findUnique({ where: { demoUrl } });
-  if (existing) {
-    if (skipIfPresent) return { created: false, row: existing };
-    throw new HttpError(400, "That demo URL is already on the list");
+  const demoUrl = normalizeDemoUrl(input.demoUrl || "") || null;
+  if (demoUrl) {
+    const existing = await prisma.demoOutreach.findUnique({ where: { demoUrl } });
+    if (existing) {
+      if (skipIfPresent) return { created: false, row: existing };
+      throw new HttpError(400, "That demo URL is already on the list");
+    }
   }
   const row = await prisma.demoOutreach.create({
     data: {
@@ -129,6 +145,7 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
       contactPhone: (input.contactPhone || "").trim(),
       contactEmail: (input.contactEmail || "").trim(),
       outreachMessage: (input.outreachMessage || "").trim(),
+      followUpMessage: ("followUpMessage" in input ? input.followUpMessage : "") || defaultFollowUpMessage(input.businessName.trim()),
       status: "PENDING",
     },
   });
@@ -167,10 +184,10 @@ export async function ingestDemoOutreach(items: DemoOutreachWrite[]) {
     const outcome = await insertOutreach(ownerId, data, true);
     if (outcome.created) {
       created += 1;
-      results.push({ demoUrl: outcome.row.demoUrl, result: "created", id: outcome.row.id });
+      results.push({ demoUrl: outcome.row.demoUrl || "", result: "created", id: outcome.row.id });
     } else {
       skipped += 1;
-      results.push({ demoUrl: outcome.row.demoUrl, result: "skipped", reason: "Duplicate demo URL", id: outcome.row.id });
+      results.push({ demoUrl: outcome.row.demoUrl || "", result: "skipped", reason: "Duplicate demo URL", id: outcome.row.id });
     }
   }
   return { created, skipped, results };
@@ -183,10 +200,14 @@ export async function updateDemoOutreach(actor: SessionUser, id: string, input: 
     businessName?: string;
     businessArea?: string;
     category?: string;
-    demoUrl?: string;
+    demoUrl?: string | null;
     contactPhone?: string;
     contactEmail?: string;
     outreachMessage?: string;
+    followUpMessage?: string;
+    followUpCount?: number;
+    nextFollowUp?: Date | null;
+    followUpClosed?: boolean;
     status?: TodoStatus;
     completedAt?: Date | null;
   } = {};
@@ -196,27 +217,47 @@ export async function updateDemoOutreach(actor: SessionUser, id: string, input: 
         businessName: input.businessName ?? current.businessName,
         businessArea: input.businessArea ?? current.businessArea,
         category: input.category ?? current.category,
-        demoUrl: input.demoUrl ?? current.demoUrl,
+        demoUrl: input.demoUrl ?? current.demoUrl ?? "",
         contactPhone: input.contactPhone ?? current.contactPhone,
         contactEmail: input.contactEmail ?? current.contactEmail,
         outreachMessage: input.outreachMessage ?? current.outreachMessage,
+        followUpMessage: input.followUpMessage ?? current.followUpMessage,
       },
       true,
     );
-    if (cleaned.demoUrl !== current.demoUrl) {
-      const clash = await prisma.demoOutreach.findUnique({ where: { demoUrl: cleaned.demoUrl }, select: { id: true } });
+    const nextUrl = cleaned.demoUrl || null;
+    if (nextUrl && nextUrl !== current.demoUrl) {
+      const clash = await prisma.demoOutreach.findUnique({ where: { demoUrl: nextUrl }, select: { id: true } });
       if (clash) throw new HttpError(400, "That demo URL is already on the list");
     }
-    Object.assign(data, cleaned);
+    Object.assign(data, { ...cleaned, demoUrl: nextUrl });
   } else {
     if (input.businessArea !== undefined) data.businessArea = input.businessArea.trim().slice(0, 200);
     if (input.category !== undefined) data.category = input.category.trim().slice(0, 80);
     if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone.trim().slice(0, 80);
     if (input.contactEmail !== undefined) data.contactEmail = input.contactEmail.trim().slice(0, 200);
+    if (input.followUpMessage !== undefined) data.followUpMessage = input.followUpMessage.trim().slice(0, 4000);
   }
   if (input.status !== undefined) {
     data.status = parseOutreachStatus(input.status);
     data.completedAt = data.status === "DONE" ? current.completedAt ?? new Date() : null;
+    if (data.status === "DONE") {
+      data.nextFollowUp = current.nextFollowUp ?? dateOnlyToDate(suggestedFollowUp());
+      data.followUpClosed = false;
+      if (!current.followUpMessage) data.followUpMessage = defaultFollowUpMessage(current.businessName);
+    } else {
+      data.nextFollowUp = null;
+      data.followUpClosed = false;
+    }
+  }
+  if (input.followUpAction === "sent") {
+    data.followUpCount = current.followUpCount + 1;
+    data.nextFollowUp = dateOnlyToDate(suggestedFollowUp());
+    data.followUpClosed = false;
+  }
+  if (input.followUpAction === "close") {
+    data.followUpClosed = true;
+    data.nextFollowUp = null;
   }
   const row = await prisma.demoOutreach.update({ where: { id }, data });
   if (row.todoId && input.status !== undefined) {
@@ -245,7 +286,13 @@ export async function syncOutreachFromTodo(todoId: string, status: TodoStatus, c
   if (!linked) return;
   await prisma.demoOutreach.update({
     where: { id: linked.id },
-    data: { status, completedAt },
+    data: {
+      status,
+      completedAt,
+      nextFollowUp: status === "DONE" ? linked.nextFollowUp ?? dateOnlyToDate(suggestedFollowUp()) : null,
+      followUpClosed: status === "DONE" ? linked.followUpClosed : false,
+      followUpMessage: linked.followUpMessage || defaultFollowUpMessage(linked.businessName),
+    },
   });
 }
 

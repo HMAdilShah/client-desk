@@ -318,10 +318,14 @@ model DemoOutreach {
   businessName    String
   businessArea    String     @default("")
   category        String     @default("")
-  demoUrl         String     @unique
+  demoUrl         String?    @unique
   contactPhone    String     @default("")
   contactEmail    String     @default("")
   outreachMessage String     @default("")
+  followUpMessage String     @default("")
+  followUpCount   Int        @default(0)
+  nextFollowUp    DateTime?  @db.Date
+  followUpClosed  Boolean    @default(false)
   status          TodoStatus @default(PENDING)
   completedAt     DateTime?
   todoId          String?    @unique

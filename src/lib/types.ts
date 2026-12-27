@@ -98,6 +98,10 @@ export type DemoOutreachJSON = {
   contactPhone: string;
   contactEmail: string;
   outreachMessage: string;
+  followUpMessage: string;
+  followUpCount: number;
+  nextFollowUp: string | null;
+  followUpClosed: boolean;
   status: TodoStatusKey;
   statusLabel: string;
   completedAt: string | null;
