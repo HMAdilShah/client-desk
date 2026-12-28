@@ -135,6 +135,15 @@ export const READY_OUTREACH: DemoOutreachSeed[] = [
     outreachMessage: partnershipMessage("Digital Angle", "Riyadh"),
   },
   {
+    businessName: "Kaizen",
+    businessArea: "Manchester, UK",
+    category: "SEO and social",
+    demoUrl: "",
+    contactPhone: "",
+    contactEmail: "contact@kaizen.co.uk",
+    outreachMessage: partnershipMessage("Kaizen", "Manchester"),
+  },
+  {
     businessName: "Dailymealz",
     businessArea: "Riyadh",
     category: "Food app",

@@ -27,7 +27,7 @@ import { PRIORITY_LABEL, STATUS_LABEL, TERMINAL, hasDirectContact } from "./labe
 import { ensureTodayGenericLinkedInPost } from "./linkedin-draft";
 import { LINKEDIN_PROFILE_URL, linkedInIdeasForDate } from "./linkedin-ideas";
 import { getTodayLinkedInPost } from "./linkedin-post";
-import { isDueTime } from "./outreach-time";
+import { isDueTime, outreachWindow } from "./outreach-time";
 import { listDashboardTradeSignals } from "./trade-signals";
 import type {
   DayMetricsJSON,
@@ -135,6 +135,7 @@ function activityLabel(routineKey: string | null, category: TodoCategory) {
   if (routineKey === "inbound-flutter-oss") return "Open source";
   if (routineKey === "ai-signup-flow") return "AI signup";
   if (routineKey === "ai-use-tokens") return "AI tokens";
+  if (category === "OUTREACH") return "Outreach send";
   return TODO_CATEGORY_LABEL[category];
 }
 
@@ -361,7 +362,27 @@ export async function loadTodayRoutine(actor: SessionUser): Promise<{ added: num
 async function ensureDailyFounderState(actor: SessionUser) {
   await generateTodayRepeatingTasks(actor.id);
   await seedTodayDemoOutreach(actor.id);
+  await backfillTodoTimes(actor.id);
   await ensureTodayGenericLinkedInPost();
+}
+
+async function backfillTodoTimes(ownerId: string) {
+  const rows = await prisma.founderTodo.findMany({
+    where: { ownerId, status: { not: "DONE" }, dueTime: "" },
+    select: { id: true, title: true, detail: true, category: true, routineKey: true },
+  });
+  const templates = await prisma.dailyTaskTemplate.findMany({
+    where: { ownerId },
+    select: { key: true, dueTime: true },
+  });
+  const timeByKey = new Map(templates.map((row) => [row.key, row.dueTime]));
+  for (const row of rows) {
+    const fromTemplate = row.routineKey ? timeByKey.get(row.routineKey) : "";
+    const fromArea = row.category === "OUTREACH" ? outreachWindow(row.detail || row.title).start : "";
+    const fallback = row.category === "TEAM" ? "09:30" : row.category === "AGENCY" ? "12:30" : row.category === "OUTREACH" ? "10:30" : "11:00";
+    const dueTime = fromTemplate || fromArea || fallback;
+    await prisma.founderTodo.update({ where: { id: row.id }, data: { dueTime } });
+  }
 }
 
 function hoursLabel(checkInAt: Date | null | undefined, checkOutAt: Date | null | undefined): string | null {

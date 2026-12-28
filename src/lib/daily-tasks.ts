@@ -97,7 +97,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
   {
     key: "inbound-app-teardown",
     title: "Send the ready Dailymealz note",
-    detail: "Open Outreach. Dailymealz is ready: Play Store 2.6 stars, public reviews mention changing today's meal and the app feeling hard to use. Send the note. No demo or video until you approve it.",
+    detail: "Open Approvals. Read the Dailymealz details first: Play Store 2.6 stars, public reviews mention changing today's meal and the app feeling hard to use, email info@dailymealz.com. Then approve or skip a demo. The note can be sent from Outreach. No demo or video until you approve it.",
     category: "OUTREACH",
     priority: "HIGH",
     dueTime: "11:00",
@@ -268,7 +268,7 @@ const MANAGED_DAILY_KEYS = [
   "inbound-short-reel",
   "ai-signup-flow",
   "ai-use-tokens",
-] as const;
+] as const
 
 async function syncManagedDailyTemplates(ownerId: string) {
   for (const key of MANAGED_DAILY_KEYS) {

@@ -17,7 +17,7 @@ import type {
   TradeSignalJSON,
   TradeSignalStatus,
 } from "@/lib/types";
-import { inOutreachWindow } from "@/lib/outreach-time";
+import { inOutreachWindow, karachiClock } from "@/lib/outreach-time";
 import { partnershipMessage } from "@/lib/partnership-message";
 import { CopyButton, PriorityPill, Skeleton, Toast } from "./ui";
 
@@ -107,6 +107,8 @@ export function FounderDashboard() {
   const [editingTemplate, setEditingTemplate] = useState<string | null>(null);
   const [tradeTab, setTradeTab] = useState<TradeSignalStatus>("pending");
   const [clockTick, setClockTick] = useState(0);
+  const [dashTab, setDashTab] = useState<"mine" | "team">("mine");
+  const [tradingOpen, setTradingOpen] = useState(true);
 
   async function load() {
     const next = await api<FounderDashboardJSON>("/api/founder");
@@ -170,6 +172,27 @@ export function FounderDashboard() {
     }
   }, [data, clockTick]);
 
+  useEffect(() => {
+    if (!data) return;
+    const clock = karachiClock();
+    const due = data.todos.filter(
+      (todo) =>
+        todo.status !== "DONE" &&
+        todo.category !== "TRADING" &&
+        todo.dueTime &&
+        todo.dueTime <= clock &&
+        (todo.dueDate === data.today || todo.carriedOver),
+    );
+    if (due.length === 0) return;
+    const next = due.find((todo) => !window.sessionStorage.getItem(`task-time-${data.today}-${todo.id}`));
+    if (!next) return;
+    window.sessionStorage.setItem(`task-time-${data.today}-${next.id}`, "1");
+    notify(`Time to work on: ${next.title} (${next.dueTime} PKT)`);
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("Task time", { body: `${next.title} · ${next.dueTime} PKT` });
+    }
+  }, [data, clockTick]);
+
   function notify(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
@@ -184,6 +207,7 @@ export function FounderDashboard() {
     if (!data) return [];
     return data.todos.filter((todo) => {
       if (todo.category === "TRADING") return false;
+      if (data.demoOutreach.some((item) => item.todoId === todo.id)) return false;
       if (!showAllTodos && !filters.dueDate) {
         const activeToday = todo.dueDate === data.today;
         const carried = todo.carriedOver;
@@ -336,31 +360,52 @@ export function FounderDashboard() {
   const followUpsDue = data.demoOutreach.filter((item) => item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= data.today).length;
 
   return (
-    <div data-testid="founder-dashboard" className="mx-auto max-w-7xl">
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div data-testid="founder-dashboard" className="mx-auto max-w-[1400px]">
+      <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
-          <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Stats stay on top. Other work stays on the left. Trade signals stay on the right and scroll on their own.
+          <p className="text-xs text-mute">{data.dateLabel} · Pakistan time</p>
+          <h1 className="font-display text-3xl tracking-tight">My Dashboard</h1>
+          <p className="mt-1 max-w-2xl text-sm leading-5 text-mute">
+            {data.greeting}. Your stats stay here. Review details before any approval. Trade signals stay in the side panel.
           </p>
         </div>
-        <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`btn px-3 py-1.5 text-xs ${dashTab === "mine" ? "btn-primary" : "btn-ghost"}`} onClick={() => setDashTab("mine")}>My work</button>
+          <button type="button" className={`btn px-3 py-1.5 text-xs ${dashTab === "team" ? "btn-primary" : "btn-ghost"}`} onClick={() => setDashTab("team")}>Team performance</button>
+        </div>
       </header>
 
-      <section className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {dashTab === "mine" ? (
+      <section className="grid items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} / ${data.taskCounts.today} done today`} />
         <Stat label="Outreach today" value={reachedToday} hint="Target 10 new people" tone="pine" />
         <Stat label="Follow-ups due" value={followUpsDue} hint="Extra, after the first message" tone="clay" />
         <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" />
       </section>
-      <div className="mt-4">
-        <OutreachStatsCard data={data} />
-      </div>
+      ) : null}
 
-      <section className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
-        <div className="grid min-w-0 gap-4">
-      <section id="todo-form" className="card p-5">
+      <section className={`mt-3 grid items-start gap-3 ${tradingOpen ? "lg:grid-cols-[minmax(0,4fr)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)_auto]"}`}>
+        <div className="grid min-w-0 gap-3">
+      {dashTab === "mine" ? (
+      <ApprovalQueue
+        items={data.demoOutreach.filter((item) => item.demoApproval === "NEEDS_APPROVAL")}
+        busy={busy}
+        onApproval={async (item, demoApproval) => {
+          setBusy(item.id);
+          try {
+            await api(`/api/founder/demo-outreach/${item.id}`, { method: "PATCH", body: JSON.stringify({ demoApproval }) });
+            await refresh(demoApproval === "APPROVED" ? "Approved. A demo can be built now." : "Demo skipped.");
+          } catch (err) {
+            notify(err instanceof Error ? err.message : "Could not update the approval");
+          } finally {
+            setBusy(null);
+          }
+        }}
+      />
+      ) : null}
+      {dashTab === "mine" ? (
+      <>
+      <section id="todo-form" className="card p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl">Today&apos;s tasks</h2>
@@ -504,7 +549,9 @@ export function FounderDashboard() {
                               {todo.status === "DONE" ? "Done today" : todo.statusLabel}
                             </span>
                             <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">{todo.categoryLabel}</span>
-                            <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">{todo.activityLabel}</span>
+                            {todo.activityLabel !== todo.categoryLabel ? (
+                              <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">{todo.activityLabel}</span>
+                            ) : null}
                             {todo.dueTime ? (
                               <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[11px] font-semibold text-gold">{todo.dueTime} PKT</span>
                             ) : null}
@@ -724,7 +771,12 @@ export function FounderDashboard() {
           }}
         />
       </section>
+      </>
+      ) : null}
 
+      {dashTab === "team" ? (
+      <>
+      <OutreachStatsCard data={data} />
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 py-4">
           <div>
@@ -794,9 +846,15 @@ export function FounderDashboard() {
           </div>
         )}
       </section>
+      </>
+      ) : null}
         </div>
 
-        <aside className="grid content-start gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain">
+        <aside className={`grid content-start gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain ${tradingOpen ? "" : "lg:w-12"}`}>
+          <button type="button" className="btn btn-ghost px-2 py-1.5 text-xs" onClick={() => setTradingOpen((open) => !open)}>
+            {tradingOpen ? "Minimize signals" : "Signals"}
+          </button>
+          {tradingOpen ? (
           <TradeSignalsPanel
             items={data.tradeSignals}
             tab={tradeTab}
@@ -836,6 +894,7 @@ export function FounderDashboard() {
               }
             }}
           />
+          ) : null}
         </aside>
       </section>
 
@@ -868,6 +927,48 @@ function directionTone(direction: string) {
   return "bg-gold-soft text-gold";
 }
 
+function ApprovalQueue({
+  items,
+  busy,
+  onApproval,
+}: {
+  items: DemoOutreachJSON[];
+  busy: string | null;
+  onApproval: (item: DemoOutreachJSON, demoApproval: "APPROVED" | "SKIPPED") => Promise<void>;
+}) {
+  return (
+    <section className="card p-4">
+      <h2 className="font-display text-xl">Approvals</h2>
+      <p className="mt-1 text-sm text-mute">Read the details first. A demo or video is made only after you approve it.</p>
+      {items.length === 0 ? <p className="mt-3 text-sm text-mute">Nothing is waiting for your approval.</p> : null}
+      <div className="mt-3 grid gap-3">
+        {items.map((item) => (
+          <article key={item.id} className="rounded-xl border border-line p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="font-medium">{item.businessName}</h3>
+                <p className="text-xs text-mute">{[item.businessArea, item.category].filter(Boolean).join(" · ")}</p>
+              </div>
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[11px] font-semibold text-gold">Needs your approval</span>
+            </div>
+            <dl className="mt-2 grid gap-1 text-sm">
+              <div><span className="text-mute">Contact: </span>{item.contactEmail || item.contactPhone || "Contact not found"}</div>
+              <div><span className="text-mute">Best time: </span>{item.bestTimeLabel}</div>
+              <div><span className="text-mute">What you are approving: </span>a demo or short video for this business. The outreach note can still be sent without that.</div>
+            </dl>
+            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-paper px-3 py-2 text-sm leading-5">{item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <CopyButton value={item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)} label="Copy note" />
+              <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "APPROVED")}>Approve demo</button>
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "SKIPPED")}>Skip demo</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function TradeSignalsPanel({
   items,
   tab,
@@ -891,9 +992,9 @@ function TradeSignalsPanel({
   return (
     <section className="card overflow-hidden">
       <div className="border-b border-line px-5 py-4">
-        <h2 className="font-display text-2xl">Trade Signals</h2>
-        <p className="text-sm text-mute">
-          LiquidityPro Ready tickets land here from the four desks. Accept, reject, or mark done yourself. You still place the Exness order.
+        <h2 className="font-display text-lg">Trade Signals</h2>
+        <p className="text-xs text-mute">
+          Ready tickets from the four desks. Place the Exness order yourself.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
@@ -1109,6 +1210,12 @@ function DemoOutreachPanel({
                 <div>
                   <dt className="text-xs uppercase tracking-[0.14em] text-mute">Email</dt>
                   <dd>{item.contactEmail}</dd>
+                </div>
+              ) : null}
+              {!item.contactPhone && !item.contactEmail ? (
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.14em] text-mute">Contact</dt>
+                  <dd>Contact not found</dd>
                 </div>
               ) : null}
             </dl>

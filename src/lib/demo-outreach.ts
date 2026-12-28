@@ -146,12 +146,13 @@ async function founderOwnerId() {
   return admin.id;
 }
 
-async function ensureLinkedTodo(ownerId: string, outreach: { id: string; businessName: string; businessArea: string; demoUrl: string | null; todoId: string | null }) {
+async function ensureLinkedTodo(ownerId: string, outreach: { id: string; businessName: string; businessArea: string; category?: string; demoUrl: string | null; todoId: string | null; bestTimeStart?: string }) {
   if (outreach.todoId) {
     const existing = await prisma.founderTodo.findUnique({ where: { id: outreach.todoId }, select: { id: true } });
     if (existing) return existing.id;
   }
   const today = dateOnlyToDate(karachiDate());
+  const window = outreachWindow(outreach.businessArea, outreach.category || "");
   const todo = await prisma.founderTodo.create({
     data: {
       ownerId,
@@ -161,6 +162,7 @@ async function ensureLinkedTodo(ownerId: string, outreach: { id: string; busines
       priority: "HIGH",
       status: "PENDING",
       dueDate: today,
+      dueTime: outreach.bestTimeStart || window.start,
     },
   });
   await prisma.demoOutreach.update({ where: { id: outreach.id }, data: { todoId: todo.id } });
@@ -214,7 +216,7 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
 export async function backfillDemoOutreach(ownerId: string) {
   const rows = await prisma.demoOutreach.findMany({ where: { ownerId } });
   for (const row of rows) {
-    const known = KNOWN_CONTACTS.find((item) => item.businessName === row.businessName);
+    const known = KNOWN_CONTACTS.find((item) => item.businessName.toLowerCase() === row.businessName.toLowerCase() || row.businessName.toLowerCase().includes(item.businessName.toLowerCase()));
     const window = outreachWindow(row.businessArea, row.category);
     const data: {
       contactPhone?: string;
@@ -224,6 +226,7 @@ export async function backfillDemoOutreach(ownerId: string) {
       bestTimeLabel?: string;
       bestTimeStart?: string;
       bestTimeEnd?: string;
+      demoApproval?: string;
     } = {};
     if (!row.contactPhone.trim() && known?.contactPhone) data.contactPhone = known.contactPhone;
     if (!row.contactEmail.trim() && known?.contactEmail) data.contactEmail = known.contactEmail;
@@ -234,8 +237,24 @@ export async function backfillDemoOutreach(ownerId: string) {
       data.bestTimeStart = window.start;
       data.bestTimeEnd = window.end;
     }
+    if (!row.demoUrl && (row.demoApproval || "NONE") === "NONE" && /app|play store|rescue|food app/i.test(`${row.category} ${row.businessName}`)) {
+      data.demoApproval = "NEEDS_APPROVAL";
+    }
     if (Object.keys(data).length > 0) {
       await prisma.demoOutreach.update({ where: { id: row.id }, data });
+    }
+    if (row.todoId) {
+      await prisma.founderTodo.updateMany({
+        where: { id: row.todoId, status: { not: "DONE" } },
+        data: {
+          dueTime: data.bestTimeStart || row.bestTimeStart || window.start,
+          detail: [
+            row.businessArea,
+            data.contactEmail || row.contactEmail || data.contactPhone || row.contactPhone || "Contact not found",
+            (data.bestTimeLabel || row.bestTimeLabel || window.label),
+          ].filter(Boolean).join(" · "),
+        },
+      });
     }
   }
 }
