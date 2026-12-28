@@ -134,6 +134,24 @@ export const DEFAULT_DAILY_TEMPLATES: {
     priority: "LOW",
     dueTime: "20:00",
   },
+  {
+    key: "ai-signup-flow",
+    title: "AI platform signup flow",
+    detail:
+      "Use one real account per platform. Skip any platform already signed up. 1 ChatGPT https://chatgpt.com/registration 2 Claude https://claude.ai/login 3 Google AI Studio https://aistudio.google.com 4 Groq https://console.groq.com 5 OpenRouter https://openrouter.ai 6 Cloudflare Workers AI https://dash.cloudflare.com/sign-up 7 Perplexity https://www.perplexity.ai 8 GitHub Copilot only if this GitHub account can use it. Do not save API keys in a project file. Mark done when the missing signups for today are finished.",
+    category: "AGENCY",
+    priority: "HIGH",
+    dueTime: "08:45",
+  },
+  {
+    key: "ai-use-tokens",
+    title: "Spend today's free AI tokens on real work",
+    detail:
+      "Use leftover free tokens on one real job only: LiquidityPro review, Client Desk work, a LinkedIn post that helps developer search ranking, or a client build, upgrade, or live fix. Do not paste broker passwords, client secrets, or private user data into a free tier. Stop when the useful work is done.",
+    category: "AGENCY",
+    priority: "HIGH",
+    dueTime: "19:30",
+  },
 ];
 
 function parseDueTime(value: string | undefined) {
@@ -248,6 +266,8 @@ const MANAGED_DAILY_KEYS = [
   "inbound-agency-partners",
   "inbound-app-teardown",
   "inbound-short-reel",
+  "ai-signup-flow",
+  "ai-use-tokens",
 ] as const;
 
 async function syncManagedDailyTemplates(ownerId: string) {

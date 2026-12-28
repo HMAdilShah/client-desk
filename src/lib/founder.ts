@@ -133,6 +133,8 @@ function activityLabel(routineKey: string | null, category: TodoCategory) {
   if (routineKey === "inbound-short-reel") return "Short video";
   if (routineKey === "inbound-seo-calculator") return "Website tool";
   if (routineKey === "inbound-flutter-oss") return "Open source";
+  if (routineKey === "ai-signup-flow") return "AI signup";
+  if (routineKey === "ai-use-tokens") return "AI tokens";
   return TODO_CATEGORY_LABEL[category];
 }
 
