@@ -50,7 +50,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
   {
     key: "outreach-uae",
     title: "Check replies and move warm leads forward",
-    detail: "Read replies from people already contacted. If someone is interested, note the next step. Ask before any new demo is built.",
+    detail: "Read replies from people already contacted. If a contact is missing, mark Contact not found. If a demo would help, leave it on Needs your approval until you approve it.",
     category: "OUTREACH",
     priority: "HIGH",
   },
@@ -78,7 +78,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
   {
     key: "inbound-agency-partners",
     title: "Pitch 2 UK or Gulf marketing agencies",
-    detail: "Message 2 social media, branding, or SEO agencies about white-label builds or a 15% referral. Ask before a demo is made for either agency.",
+    detail: "Send the partnership message: white-label Flutter apps and websites they can sell with a 30-40% margin, or a 15% referral. A demo is built only after you approve it on Outreach.",
     category: "OUTREACH",
     priority: "HIGH",
   },

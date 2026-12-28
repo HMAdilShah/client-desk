@@ -326,6 +326,8 @@ model DemoOutreach {
   followUpCount   Int        @default(0)
   nextFollowUp    DateTime?  @db.Date
   followUpClosed  Boolean    @default(false)
+  contactStatus   String     @default("")
+  demoApproval    String     @default("NONE")
   status          TodoStatus @default(PENDING)
   completedAt     DateTime?
   todoId          String?    @unique

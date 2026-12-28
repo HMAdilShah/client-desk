@@ -102,6 +102,9 @@ export type DemoOutreachJSON = {
   followUpCount: number;
   nextFollowUp: string | null;
   followUpClosed: boolean;
+  contactStatus: "" | "FOUND" | "NOT_FOUND";
+  contactNotFound: boolean;
+  demoApproval: "NONE" | "NEEDS_APPROVAL" | "APPROVED" | "SKIPPED";
   status: TodoStatusKey;
   statusLabel: string;
   completedAt: string | null;

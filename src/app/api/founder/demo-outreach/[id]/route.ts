@@ -18,6 +18,8 @@ const patchSchema = z.object({
   followUpMessage: z.string().trim().max(4000).optional(),
   status: z.string().trim().optional(),
   followUpAction: z.enum(["sent", "close"]).optional(),
+  contactStatus: z.enum(["FOUND", "NOT_FOUND"]).optional(),
+  demoApproval: z.enum(["NONE", "NEEDS_APPROVAL", "APPROVED", "SKIPPED"]).optional(),
 });
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {

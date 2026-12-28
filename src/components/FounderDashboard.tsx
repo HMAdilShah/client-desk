@@ -17,6 +17,7 @@ import type {
   TradeSignalJSON,
   TradeSignalStatus,
 } from "@/lib/types";
+import { partnershipMessage } from "@/lib/partnership-message";
 import { CopyButton, PriorityPill, Skeleton, Toast } from "./ui";
 
 const TRADING_REVIEW_LINKS = [
@@ -523,6 +524,40 @@ export function FounderDashboard() {
               setBusy(null);
             }
           }}
+          onContact={async (item, contactStatus) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ contactStatus }),
+              });
+              await refresh(contactStatus === "NOT_FOUND" ? "Marked contact not found" : "Contact marked found");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not update the contact");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onApproval={async (item, demoApproval) => {
+            setBusy(item.id);
+            try {
+              await api(`/api/founder/demo-outreach/${item.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ demoApproval }),
+              });
+              await refresh(
+                demoApproval === "APPROVED"
+                  ? "Demo approved. It can be built now."
+                  : demoApproval === "SKIPPED"
+                    ? "Demo skipped. Send the partnership message."
+                    : "Demo is waiting for your approval",
+              );
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Could not update the demo approval");
+            } finally {
+              setBusy(null);
+            }
+          }}
         />
       </section>
 
@@ -951,6 +986,8 @@ function DemoOutreachPanel({
   onToggle,
   onFollowUp,
   onDelete,
+  onContact,
+  onApproval,
 }: {
   items: DemoOutreachJSON[];
   today: string;
@@ -958,6 +995,8 @@ function DemoOutreachPanel({
   onToggle: (item: DemoOutreachJSON) => Promise<void>;
   onFollowUp: (item: DemoOutreachJSON, action: "sent" | "close") => Promise<void>;
   onDelete: (item: DemoOutreachJSON) => Promise<void>;
+  onContact: (item: DemoOutreachJSON, contactStatus: "FOUND" | "NOT_FOUND") => Promise<void>;
+  onApproval: (item: DemoOutreachJSON, demoApproval: "NEEDS_APPROVAL" | "APPROVED" | "SKIPPED") => Promise<void>;
 }) {
   const followUps = items.filter((item) => item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= today);
   const open = items.filter((item) => item.status !== "DONE");
@@ -968,8 +1007,15 @@ function DemoOutreachPanel({
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Outreach</h2>
         <p className="text-sm text-mute">
-          Target 10 new people today. Follow-ups are extra. Copy the message, send it yourself, then mark it reached. A demo link appears only when a demo was approved.
+          Target 10 new people today. Partnership is the default: they keep a 30-40% margin on white-label work, or 15% for a referral. A demo is built only after you approve it. Mark Contact not found when there is no phone or email.
         </p>
+        <div className="mt-3 rounded-xl bg-paper px-3 py-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">Partnership message</p>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{partnershipMessage("Digital Glue", "Birmingham")}</p>
+          <div className="mt-2">
+            <CopyButton value={partnershipMessage("Digital Glue", "Birmingham")} label="Copy partnership message" />
+          </div>
+        </div>
       </div>
       {items.length === 0 ? <p className="px-5 py-8 text-sm text-mute">No outreach items yet. New people appear here with a ready message.</p> : null}
       <div className="grid items-stretch gap-4 p-5 lg:grid-cols-2">
@@ -983,16 +1029,30 @@ function DemoOutreachPanel({
                 <h3 className="font-display text-xl">{item.businessName}</h3>
                 <p className="text-sm text-mute">{[item.businessArea, item.category].filter(Boolean).join(" · ")}</p>
               </div>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${followUpDue ? "bg-clay-soft text-clay" : item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
-                {followUpDue ? "Follow-up due" : item.status === "DONE" ? "Reached" : item.statusLabel}
-              </span>
+              <div className="flex flex-wrap gap-2">
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${followUpDue ? "bg-clay-soft text-clay" : item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
+                  {followUpDue ? "Follow-up due" : item.status === "DONE" ? "Reached" : item.statusLabel}
+                </span>
+                {item.contactNotFound ? (
+                  <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-semibold text-clay">Contact not found</span>
+                ) : null}
+                {item.demoApproval === "NEEDS_APPROVAL" ? (
+                  <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[11px] font-semibold text-gold">Needs your approval</span>
+                ) : null}
+              </div>
             </div>
             {item.demoUrl ? (
               <a className="mt-2 inline-block text-sm font-medium text-pine hover:underline" href={item.demoUrl} target="_blank" rel="noreferrer">
                 Open live demo
               </a>
+            ) : item.demoApproval === "NEEDS_APPROVAL" ? (
+              <p className="mt-2 text-sm text-gold">Waiting for your approval. No demo is built until you approve it.</p>
+            ) : item.demoApproval === "APPROVED" ? (
+              <p className="mt-2 text-sm text-pine">You approved a demo. It can be built now.</p>
+            ) : item.demoApproval === "SKIPPED" ? (
+              <p className="mt-2 text-sm text-mute">Demo skipped. Send the partnership message.</p>
             ) : (
-              <p className="mt-2 text-sm text-mute">No demo for this person.</p>
+              <p className="mt-2 text-sm text-mute">No demo. Partnership is the offer until you approve a demo.</p>
             )}
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
               {item.contactPhone ? (
@@ -1033,6 +1093,28 @@ function DemoOutreachPanel({
               ) : null}
               {item.emailHref ? (
                 <a className="btn btn-ghost px-3 py-1.5 text-xs" href={item.emailHref}>Email</a>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-ghost px-3 py-1.5 text-xs"
+                disabled={busy === item.id}
+                onClick={() => onContact(item, item.contactNotFound ? "FOUND" : "NOT_FOUND")}
+              >
+                {item.contactNotFound ? "Contact found" : "Contact not found"}
+              </button>
+              {item.demoApproval === "NEEDS_APPROVAL" ? (
+                <>
+                  <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "APPROVED")}>
+                    Approve demo
+                  </button>
+                  <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "SKIPPED")}>
+                    Skip demo
+                  </button>
+                </>
+              ) : item.demoApproval !== "APPROVED" ? (
+                <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "NEEDS_APPROVAL")}>
+                  Needs my approval
+                </button>
               ) : null}
               <button
                 type="button"

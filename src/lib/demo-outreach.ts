@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./demo-outreach-seed";
 import { TODO_STATUS_LABEL } from "./founder-meta";
 import type { DemoOutreachJSON, TodoStatusKey } from "./types";
+import { partnershipMessage } from "./partnership-message";
 import { isHttpUrl, mailLink, normalizeDemoUrl, telLink, whatsAppLink } from "./urls";
 
 export type DemoOutreachWrite = {
@@ -18,7 +19,18 @@ export type DemoOutreachWrite = {
   followUpMessage?: string;
   status?: string;
   followUpAction?: string;
+  contactStatus?: string;
+  demoApproval?: string;
 };
+
+const DEMO_APPROVALS = ["NONE", "NEEDS_APPROVAL", "APPROVED", "SKIPPED"] as const;
+type DemoApproval = (typeof DEMO_APPROVALS)[number];
+
+function parseDemoApproval(value: string | undefined, fallback: DemoApproval = "NONE"): DemoApproval {
+  const raw = (value || fallback).trim().toUpperCase();
+  if ((DEMO_APPROVALS as readonly string[]).includes(raw)) return raw as DemoApproval;
+  throw new HttpError(400, "Unknown demo approval");
+}
 
 function parseOutreachStatus(value: string | undefined, fallback: TodoStatusKey = "PENDING"): TodoStatusKey {
   const raw = (value || fallback).trim().toUpperCase().replace(/\s+/g, "_");
@@ -40,12 +52,18 @@ function toOutreachJSON(row: {
   followUpCount: number;
   nextFollowUp: Date | null;
   followUpClosed: boolean;
+  contactStatus: string;
+  demoApproval: string;
   status: TodoStatus;
   completedAt: Date | null;
   todoId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }): DemoOutreachJSON {
+  const contactStatus = row.contactStatus === "NOT_FOUND" || row.contactStatus === "FOUND" ? row.contactStatus : "";
+  const contactNotFound = contactStatus === "NOT_FOUND" || (!row.contactPhone.trim() && !row.contactEmail.trim());
+  const storedApproval = parseDemoApproval(row.demoApproval || "NONE");
+  const demoApproval = row.demoUrl && storedApproval === "NONE" ? "APPROVED" : storedApproval;
   return {
     id: row.id,
     businessName: row.businessName,
@@ -59,6 +77,9 @@ function toOutreachJSON(row: {
     followUpCount: row.followUpCount,
     nextFollowUp: row.nextFollowUp ? dateToISODate(row.nextFollowUp) : null,
     followUpClosed: row.followUpClosed,
+    contactStatus,
+    contactNotFound,
+    demoApproval,
     status: row.status,
     statusLabel: row.status === "DONE" ? "Reached" : TODO_STATUS_LABEL[row.status],
     completedAt: row.completedAt?.toISOString() ?? null,
@@ -144,8 +165,9 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
       demoUrl,
       contactPhone: (input.contactPhone || "").trim(),
       contactEmail: (input.contactEmail || "").trim(),
-      outreachMessage: (input.outreachMessage || "").trim(),
+      outreachMessage: (input.outreachMessage || "").trim() || partnershipMessage(input.businessName.trim(), input.businessArea || ""),
       followUpMessage: ("followUpMessage" in input ? input.followUpMessage : "") || defaultFollowUpMessage(input.businessName.trim()),
+      demoApproval: demoUrl ? "APPROVED" : "NONE",
       status: "PENDING",
     },
   });
@@ -208,6 +230,8 @@ export async function updateDemoOutreach(actor: SessionUser, id: string, input: 
     followUpCount?: number;
     nextFollowUp?: Date | null;
     followUpClosed?: boolean;
+    contactStatus?: string;
+    demoApproval?: string;
     status?: TodoStatus;
     completedAt?: Date | null;
   } = {};
@@ -237,6 +261,19 @@ export async function updateDemoOutreach(actor: SessionUser, id: string, input: 
     if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone.trim().slice(0, 80);
     if (input.contactEmail !== undefined) data.contactEmail = input.contactEmail.trim().slice(0, 200);
     if (input.followUpMessage !== undefined) data.followUpMessage = input.followUpMessage.trim().slice(0, 4000);
+  }
+  if (input.contactStatus !== undefined) {
+    data.contactStatus = input.contactStatus === "NOT_FOUND" ? "NOT_FOUND" : "FOUND";
+  }
+  if (input.demoApproval !== undefined) {
+    data.demoApproval = parseDemoApproval(input.demoApproval);
+  }
+  const storedApproval = current.demoUrl && (current.demoApproval || "NONE") === "NONE" ? "APPROVED" : current.demoApproval || "NONE";
+  const nextApproval = data.demoApproval || storedApproval;
+  const nextUrl = data.demoUrl !== undefined ? data.demoUrl : current.demoUrl;
+  const addingUrl = Boolean(nextUrl) && nextUrl !== current.demoUrl;
+  if (addingUrl && nextApproval !== "APPROVED") {
+    throw new HttpError(400, "Approve the demo first. No demo is added before that.");
   }
   if (input.status !== undefined) {
     data.status = parseOutreachStatus(input.status);
