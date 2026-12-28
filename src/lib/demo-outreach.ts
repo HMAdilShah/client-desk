@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { READY_OUTREACH, TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./demo-outreach-seed";
 import { TODO_STATUS_LABEL } from "./founder-meta";
 import type { DemoOutreachJSON, TodoStatusKey } from "./types";
+import { outreachWindow } from "./outreach-time";
 import { partnershipMessage } from "./partnership-message";
 import { isHttpUrl, mailLink, normalizeDemoUrl, telLink, whatsAppLink } from "./urls";
 
@@ -54,6 +55,9 @@ function toOutreachJSON(row: {
   followUpClosed: boolean;
   contactStatus: string;
   demoApproval: string;
+  bestTimeLabel: string;
+  bestTimeStart: string;
+  bestTimeEnd: string;
   status: TodoStatus;
   completedAt: Date | null;
   todoId: string | null;
@@ -64,6 +68,7 @@ function toOutreachJSON(row: {
   const contactNotFound = contactStatus === "NOT_FOUND" || (!row.contactPhone.trim() && !row.contactEmail.trim());
   const storedApproval = parseDemoApproval(row.demoApproval || "NONE");
   const demoApproval = row.demoUrl && storedApproval === "NONE" ? "APPROVED" : storedApproval;
+  const window = outreachWindow(row.businessArea, row.category);
   return {
     id: row.id,
     businessName: row.businessName,
@@ -80,6 +85,9 @@ function toOutreachJSON(row: {
     contactStatus,
     contactNotFound,
     demoApproval,
+    bestTimeLabel: row.bestTimeLabel || window.label,
+    bestTimeStart: row.bestTimeStart || window.start,
+    bestTimeEnd: row.bestTimeEnd || window.end,
     status: row.status,
     statusLabel: row.status === "DONE" ? "Reached" : TODO_STATUS_LABEL[row.status],
     completedAt: row.completedAt?.toISOString() ?? null,
@@ -115,6 +123,18 @@ function cleanWrite(input: DemoOutreachWrite, requireAll: boolean) {
 function defaultFollowUpMessage(businessName: string) {
   return `Assalamu Alaikum ${businessName} team, this is Adil from Zephyr Solutions. I am following up on my earlier message. If a short call is useful, I am available.`;
 }
+
+function fallbackOutreachMessage(row: { businessName: string; businessArea: string; category: string; demoUrl: string | null }) {
+  if (row.demoUrl) {
+    return `Hello ${row.businessName} team, this is Adil from Zephyr Solutions. I made a starter page for ${row.businessName}${row.businessArea ? ` in ${row.businessArea}` : ""}:\n${row.demoUrl}\n\nI can customize it with your photos, services, and WhatsApp enquiries. Would you like me to adjust it?`;
+  }
+  if (/app|play store|rescue/i.test(row.category)) {
+    return `Hello ${row.businessName} team, this is Adil from Zephyr Solutions. I looked at your public app listing. I can send a short note of two fixes. I will not make a demo or video unless you want one. Would that be useful?`;
+  }
+  return partnershipMessage(row.businessName, row.businessArea);
+}
+
+const KNOWN_CONTACTS = [...TODAY_DEMO_OUTREACH, ...READY_OUTREACH];
 
 async function founderOwnerId() {
   const admin = await prisma.user.findFirst({
@@ -160,6 +180,7 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
       throw new HttpError(400, "That demo URL is already on the list");
     }
   }
+  const window = outreachWindow((input.businessArea || "").trim(), (input.category || "").trim());
   const row = await prisma.demoOutreach.create({
     data: {
       ownerId,
@@ -169,9 +190,19 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
       demoUrl,
       contactPhone: (input.contactPhone || "").trim(),
       contactEmail: (input.contactEmail || "").trim(),
-      outreachMessage: (input.outreachMessage || "").trim() || partnershipMessage(input.businessName.trim(), input.businessArea || ""),
+      outreachMessage:
+        (input.outreachMessage || "").trim() ||
+        fallbackOutreachMessage({
+          businessName: input.businessName.trim(),
+          businessArea: (input.businessArea || "").trim(),
+          category: (input.category || "").trim(),
+          demoUrl,
+        }),
       followUpMessage: ("followUpMessage" in input ? input.followUpMessage : "") || defaultFollowUpMessage(input.businessName.trim()),
       demoApproval: demoUrl ? "APPROVED" : "NONE",
+      bestTimeLabel: window.label,
+      bestTimeStart: window.start,
+      bestTimeEnd: window.end,
       status: "PENDING",
     },
   });
@@ -180,10 +211,40 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
   return { created: true, row: fresh };
 }
 
+export async function backfillDemoOutreach(ownerId: string) {
+  const rows = await prisma.demoOutreach.findMany({ where: { ownerId } });
+  for (const row of rows) {
+    const known = KNOWN_CONTACTS.find((item) => item.businessName === row.businessName);
+    const window = outreachWindow(row.businessArea, row.category);
+    const data: {
+      contactPhone?: string;
+      contactEmail?: string;
+      outreachMessage?: string;
+      followUpMessage?: string;
+      bestTimeLabel?: string;
+      bestTimeStart?: string;
+      bestTimeEnd?: string;
+    } = {};
+    if (!row.contactPhone.trim() && known?.contactPhone) data.contactPhone = known.contactPhone;
+    if (!row.contactEmail.trim() && known?.contactEmail) data.contactEmail = known.contactEmail;
+    if (!row.outreachMessage.trim()) data.outreachMessage = known?.outreachMessage || fallbackOutreachMessage(row);
+    if (!row.followUpMessage.trim()) data.followUpMessage = defaultFollowUpMessage(row.businessName);
+    if (!row.bestTimeLabel || !row.bestTimeStart || !row.bestTimeEnd) {
+      data.bestTimeLabel = window.label;
+      data.bestTimeStart = window.start;
+      data.bestTimeEnd = window.end;
+    }
+    if (Object.keys(data).length > 0) {
+      await prisma.demoOutreach.update({ where: { id: row.id }, data });
+    }
+  }
+}
+
 export async function seedTodayDemoOutreach(ownerId: string) {
   for (const item of [...TODAY_DEMO_OUTREACH, ...READY_OUTREACH]) {
     await insertOutreach(ownerId, item, true);
   }
+  await backfillDemoOutreach(ownerId);
 }
 
 export async function listDemoOutreach(ownerId: string): Promise<DemoOutreachJSON[]> {

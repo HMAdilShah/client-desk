@@ -282,6 +282,7 @@ model FounderTodo {
   priority     TodoPriority @default(MEDIUM)
   status       TodoStatus   @default(PENDING)
   dueDate      DateTime?    @db.Date
+  dueTime      String       @default("")
   linkedUserId String?
   linkedUser   User?        @relation("TodoLinked", fields: [linkedUserId], references: [id], onDelete: SetNull)
   routineKey   String?
@@ -328,6 +329,9 @@ model DemoOutreach {
   followUpClosed  Boolean    @default(false)
   contactStatus   String     @default("")
   demoApproval    String     @default("NONE")
+  bestTimeLabel   String     @default("")
+  bestTimeStart   String     @default("")
+  bestTimeEnd     String     @default("")
   status          TodoStatus @default(PENDING)
   completedAt     DateTime?
   todoId          String?    @unique
@@ -347,6 +351,7 @@ model DailyTaskTemplate {
   detail    String       @default("")
   category  TodoCategory @default(GENERAL)
   priority  TodoPriority @default(MEDIUM)
+  dueTime   String       @default("")
   active    Boolean      @default(true)
   sortOrder Int          @default(0)
   createdAt DateTime     @default(now())

@@ -7,69 +7,64 @@ export type LinkedInIdea = {
 
 const IDEAS: LinkedInIdea[] = [
   {
-    title: "Restaurant POS that survives a rush",
+    title: "A restaurant POS that survives a rush",
     prompt:
-      "Share one lesson from building Scribes and SMACC restaurant POS / kitchen apps: what a Flutter order screen needs when tickets pile up, printers lag, and the kitchen cannot wait on a spinner.",
+      "Write a bookmark-worthy post about a generic restaurant POS and kitchen app. Cover the problem developers hit when tickets pile up, printers lag, and the kitchen cannot wait on a spinner. Give a short checklist. Do not name any client or product.",
   },
   {
-    title: "Telemedicine on a phone, not a clinic PC",
+    title: "A clinic app on a weak phone connection",
     prompt:
-      "Write a short post from EFUmHealth: how a Flutter telemedicine flow should handle a weak connection, a waiting patient, and a doctor who needs the chart in one tap.",
+      "Write a useful post about a generic telemedicine or clinic app: waiting patients, dropped calls, and a doctor who needs the chart in one tap. Include how to handle the failure. Do not name any client or product.",
   },
   {
-    title: "Real-estate CRM for a Dubai desk",
+    title: "A sales CRM that beats WhatsApp screenshots",
     prompt:
-      "Use Foxhills Dubai as the example. Explain why a real-estate CRM on mobile has to make follow-ups, listings, and agent notes faster than WhatsApp screenshots.",
+      "Explain why a generic field-sales or real-estate CRM has to make follow-ups, listings, and notes faster than chat screenshots. Give a practical build checklist. Do not name any client or product.",
   },
   {
-    title: "B2B marketplace trust",
+    title: "Trust on a B2B marketplace",
     prompt:
-      "Talk about Puhanch: what a B2B marketplace app must show before a buyer trusts a new supplier — stock, price, and a clear next step.",
+      "Write what a generic B2B marketplace app must show before a buyer trusts a new supplier: stock, price, and a clear next step. Add the bugs that usually break that trust. Do not name any client or product.",
   },
   {
-    title: "Field sales without the paperwork lag",
+    title: "Offline-first field work",
     prompt:
-      "From GSSM field sales work, post about offline-first Flutter: a salesperson should log a visit even when the signal drops, then sync without losing the day.",
+      "Post about offline-first mobile apps: a salesperson or technician should log work when the signal drops, then sync without losing the day. Include the sync bugs developers usually miss. Do not name any client or product.",
   },
   {
-    title: "Vehicle tracking people actually open",
+    title: "A tracker screen people actually open",
     prompt:
-      "Use GigaTrack. A tracker app is useful only if the live map, trip history, and alert are obvious in three seconds. Share how you design that first screen.",
+      "A generic vehicle or asset tracker is useful only if the live map, trip history, and alert are obvious in three seconds. Share the design and data problems. Do not name any client or product.",
   },
   {
-    title: "Free SEO tools as a studio front door",
+    title: "Hiring a developer for a new startup build",
     prompt:
-      "Mention the ZephyrSols free SEO tools. A small useful tool can start a client conversation better than a generic 'we build apps' post.",
+      "Write a post a founder would save before hiring a software developer for a new startup: what to ask, what a first version should include, and which shortcuts create expensive rewrites. Do not name any client or product.",
   },
   {
-    title: "AI in Flutter delivery this week",
+    title: "Enhancing software that already works",
     prompt:
-      "Share what is current in Flutter and mobile AI right now: on-device models, coding agents, or smarter in-app search. Say how ZephyrSols uses that to ship POS, clinic, or field apps faster with fewer review cycles.",
+      "Write a practical post about improving existing software without breaking live users: audit, isolate the change, keep a rollback, and measure the old flow first. Do not name any client or product.",
   },
   {
-    title: "How AI shortens a client build",
+    title: "Fixing a live app that users already complain about",
     prompt:
-      "Post a short field note: one place AI now saves hours on a Flutter project — specs, UI variants, test cases, or store copy — and one place a human still has to own the product decision.",
-  },
-  {
-    title: "Kitchen display vs waiter tablet",
-    prompt:
-      "Compare two screens from restaurant work: the kitchen needs huge status and timers; the waiter needs speed. One Flutter codebase, two jobs.",
-  },
-  {
-    title: "What I would rebuild in a client demo",
-    prompt:
-      "You have been shipping free starter demo sites for local businesses. Post the checklist you use: WhatsApp booking, hours, directions, and a page that loads on a cheap phone.",
+      "Write a checklist for resolving problems in existing software: reproduce, find the real failure, fix the smallest safe change, and tell the user what changed. Do not name any client or product.",
   },
   {
     title: "Cross-platform is a product decision",
     prompt:
-      "Write why you still choose Flutter for client work: one team, iOS and Android, and enough control for POS hardware, maps, and clinic workflows.",
+      "Write why a startup often chooses one Flutter codebase for iOS and Android, and when native work is still the better call. Keep it useful enough to bookmark. Do not name any client or product.",
   },
   {
-    title: "A trend worth learning this week",
+    title: "Store listing problems that look like app bugs",
     prompt:
-      "Name the Flutter, mobile, or AI development trend people in this stack are sharing this week, and tie it to a real portfolio piece — Scribes, EFUmHealth, Foxhills, Puhanch, GSSM, GigaTrack, or ZephyrSols.",
+      "Write about generic App Store and Play Store problems: crash on first open, slow login, and reviews that point at a missing flow. Give a developer triage list. Do not name any client or product.",
+  },
+  {
+    title: "What a first software version should not include",
+    prompt:
+      "A founder searching for a developer often asks for every feature at once. Write a short post on scoping a first version, what to delay, and how that protects budget. Do not name any client or product.",
   },
 ];
 

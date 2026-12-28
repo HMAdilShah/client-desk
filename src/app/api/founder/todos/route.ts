@@ -21,6 +21,7 @@ const createSchema = z.object({
     .refine((value) => isISODate(value), "Use a YYYY-MM-DD date")
     .nullable()
     .optional(),
+  dueTime: z.string().trim().max(5).nullable().optional(),
   linkedUserId: z.string().trim().min(1).nullable().optional(),
   routineKey: z.string().trim().max(80).nullable().optional(),
   routineDate: z

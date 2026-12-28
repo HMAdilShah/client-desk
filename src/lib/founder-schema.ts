@@ -219,6 +219,11 @@ export async function ensureFounderSchema() {
       await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "followUpClosed" BOOLEAN NOT NULL DEFAULT false;`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "contactStatus" TEXT NOT NULL DEFAULT '';`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "demoApproval" TEXT NOT NULL DEFAULT 'NONE';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "bestTimeLabel" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "bestTimeStart" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "bestTimeEnd" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "FounderTodo" ADD COLUMN IF NOT EXISTS "dueTime" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DailyTaskTemplate" ADD COLUMN IF NOT EXISTS "dueTime" TEXT NOT NULL DEFAULT '';`);
       await prisma.$executeRawUnsafe(
         `CREATE UNIQUE INDEX IF NOT EXISTS "TradeSignal_signalKey_key" ON "TradeSignal"("signalKey");`,
       );

@@ -80,6 +80,8 @@ export type FounderTodoJSON = {
   status: TodoStatusKey;
   statusLabel: string;
   dueDate: string | null;
+  dueTime: string;
+  activityLabel: string;
   linkedUser: { id: string; name: string } | null;
   routineKey: string | null;
   completedAt: string | null;
@@ -105,6 +107,9 @@ export type DemoOutreachJSON = {
   contactStatus: "" | "FOUND" | "NOT_FOUND";
   contactNotFound: boolean;
   demoApproval: "NONE" | "NEEDS_APPROVAL" | "APPROVED" | "SKIPPED";
+  bestTimeLabel: string;
+  bestTimeStart: string;
+  bestTimeEnd: string;
   status: TodoStatusKey;
   statusLabel: string;
   completedAt: string | null;
@@ -125,6 +130,7 @@ export type DailyTaskTemplateJSON = {
   categoryLabel: string;
   priority: TodoPriorityKey;
   priorityLabel: string;
+  dueTime: string;
   active: boolean;
   sortOrder: number;
 };

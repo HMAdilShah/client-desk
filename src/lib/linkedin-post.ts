@@ -1,6 +1,7 @@
 import { HttpError } from "./auth";
 import { dateOnlyToDate, isISODate, karachiDate } from "./dates";
 import { prisma } from "./db";
+import { containsClientName, genericizeClientNames, genericLinkedInDraft } from "./linkedin-draft";
 import type { DailyLinkedInPostJSON } from "./types";
 
 const IMAGE_URL_MAX = 2000;
@@ -126,17 +127,24 @@ export async function getTodayLinkedInPost(): Promise<DailyLinkedInPostJSON | nu
 
 export async function upsertLinkedInPost(input: LinkedInPostWrite): Promise<DailyLinkedInPostJSON> {
   const dateKey = cleanDateKey(input.dateKey);
-  const topic = (input.topic || "").trim();
-  const content = (input.content || "").trim();
+  let topic = genericizeClientNames((input.topic || "").trim());
+  let content = genericizeClientNames((input.content || "").trim());
   if (!topic) throw new HttpError(400, "Write the topic");
   if (!content) throw new HttpError(400, "Write the LinkedIn post");
+  let forcedHashtags: string | null = null;
+  if (containsClientName(`${topic}\n${content}`)) {
+    const draft = genericLinkedInDraft(dateKey);
+    topic = draft.topic;
+    content = draft.content;
+    forcedHashtags = draft.hashtags;
+  }
   if (topic.length > 240) throw new HttpError(400, "Keep the topic under 240 characters");
   if (content.length > 8000) throw new HttpError(400, "Keep the post under 8000 characters");
   const status = parseStatus(input.status);
   const competitorAngle = input.competitorAngle?.trim() || null;
   const trendSource = input.trendSource?.trim() || null;
   const imageUrl = parseLinkedInImageUrl(input.imageUrl);
-  const hashtags = parseLinkedInHashtags(input.hashtags);
+  const hashtags = forcedHashtags || parseLinkedInHashtags(input.hashtags);
   const postedAt = status === "posted" ? new Date() : null;
   const row = await prisma.dailyLinkedInPost.upsert({
     where: { dateKey },
@@ -164,9 +172,9 @@ export async function patchLinkedInPost(input: LinkedInPostWrite): Promise<Daily
   const row = await prisma.dailyLinkedInPost.update({
     where: { dateKey },
     data: {
-      topic: input.topic !== undefined ? input.topic.trim() || current.topic : undefined,
-      competitorAngle: input.competitorAngle !== undefined ? input.competitorAngle?.trim() || null : undefined,
-      content: input.content !== undefined ? input.content.trim() || current.content : undefined,
+      topic: input.topic !== undefined ? genericizeClientNames(input.topic.trim()) || current.topic : undefined,
+      competitorAngle: input.competitorAngle !== undefined ? genericizeClientNames(input.competitorAngle?.trim() || "") || null : undefined,
+      content: input.content !== undefined ? genericizeClientNames(input.content.trim()) || current.content : undefined,
       trendSource: input.trendSource !== undefined ? input.trendSource?.trim() || null : undefined,
       imageUrl: input.imageUrl !== undefined ? parseLinkedInImageUrl(input.imageUrl) : undefined,
       hashtags: input.hashtags !== undefined ? parseLinkedInHashtags(input.hashtags) : undefined,

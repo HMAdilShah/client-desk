@@ -17,6 +17,7 @@ import type {
   TradeSignalJSON,
   TradeSignalStatus,
 } from "@/lib/types";
+import { inOutreachWindow } from "@/lib/outreach-time";
 import { partnershipMessage } from "@/lib/partnership-message";
 import { CopyButton, PriorityPill, Skeleton, Toast } from "./ui";
 
@@ -58,6 +59,7 @@ const emptyForm = {
   priority: "MEDIUM" as TodoPriorityKey,
   status: "PENDING" as TodoStatusKey,
   dueDate: "",
+  dueTime: "",
   linkedUserId: "",
 };
 
@@ -66,7 +68,15 @@ const emptyTemplate = {
   detail: "",
   category: "GENERAL" as TodoCategoryKey,
   priority: "MEDIUM" as TodoPriorityKey,
+  dueTime: "",
 };
+
+const TODO_SECTIONS: { key: TodoCategoryKey; label: string }[] = [
+  { key: "OUTREACH", label: "Client Outreach" },
+  { key: "TEAM", label: "Team & Reports" },
+  { key: "AGENCY", label: "ZephyrSols & Agency" },
+  { key: "GENERAL", label: "General" },
+];
 
 const TRADE_TABS: { key: TradeSignalStatus; label: string }[] = [
   { key: "pending", label: "Pending" },
@@ -96,6 +106,7 @@ export function FounderDashboard() {
   const [templateForm, setTemplateForm] = useState(emptyTemplate);
   const [editingTemplate, setEditingTemplate] = useState<string | null>(null);
   const [tradeTab, setTradeTab] = useState<TradeSignalStatus>("pending");
+  const [clockTick, setClockTick] = useState(0);
 
   async function load() {
     const next = await api<FounderDashboardJSON>("/api/founder");
@@ -133,6 +144,31 @@ export function FounderDashboard() {
     }, 15000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockTick((value) => value + 1), 30000);
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => undefined);
+    }
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!data) return;
+    const due = data.demoOutreach.filter(
+      (item) => item.status !== "DONE" && inOutreachWindow(item.bestTimeStart, item.bestTimeEnd),
+    );
+    if (due.length === 0) return;
+    const key = `outreach-window-${data.today}-${due.map((item) => item.id).sort().join(",")}`;
+    if (window.sessionStorage.getItem(key)) return;
+    window.sessionStorage.setItem(key, "1");
+    const names = due.slice(0, 3).map((item) => item.businessName).join(", ");
+    const extra = due.length > 3 ? ` and ${due.length - 3} more` : "";
+    notify(`Best outreach time now: ${names}${extra}`);
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("Best outreach time", { body: `${names}${extra}` });
+    }
+  }, [data, clockTick]);
 
   function notify(message: string) {
     setToast(message);
@@ -175,6 +211,7 @@ export function FounderDashboard() {
         priority: form.priority,
         status: form.status,
         dueDate: form.dueDate || null,
+        dueTime: form.dueTime || null,
         linkedUserId: form.linkedUserId || null,
       };
       if (editing) {
@@ -205,6 +242,7 @@ export function FounderDashboard() {
       priority: todo.priority,
       status: todo.status,
       dueDate: todo.dueDate || "",
+      dueTime: todo.dueTime || "",
       linkedUserId: todo.linkedUser?.id || "",
     });
     document.getElementById("todo-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -299,14 +337,12 @@ export function FounderDashboard() {
 
   return (
     <div data-testid="founder-dashboard" className="mx-auto max-w-7xl">
-      <section className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="grid gap-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">
-            {data.greeting}. Other work stays on the left. Trading todos stay on the right. Mark each one done when you finish it.
+            {data.greeting}. Stats stay on top. Other work stays on the left. Trade signals stay on the right and scroll on their own.
           </p>
         </div>
         <p className="text-sm text-mute">Repeating tasks are added automatically each Pakistan day.</p>
@@ -318,13 +354,18 @@ export function FounderDashboard() {
         <Stat label="Follow-ups due" value={followUpsDue} hint="Extra, after the first message" tone="clay" />
         <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" />
       </section>
+      <div className="mt-4">
+        <OutreachStatsCard data={data} />
+      </div>
 
+      <section className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
+        <div className="grid min-w-0 gap-4">
       <section id="todo-form" className="card p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl">Today&apos;s tasks</h2>
             <p className="text-sm text-mute">
-              Outreach, team, and agency tasks stay here. Trading todos are added only on the right. Mark each task done for today.
+              Tasks are grouped by type. Each one has a time and a category label. Trade signals stay on the right.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -385,6 +426,10 @@ export function FounderDashboard() {
             <span className="label">Due date</span>
             <input className="field" type="date" value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} />
           </label>
+          <label>
+            <span className="label">Time</span>
+            <input className="field" type="time" value={form.dueTime} onChange={(event) => setForm({ ...form, dueTime: event.target.value })} />
+          </label>
           <label className="md:col-span-2">
             <span className="label">Linked team member</span>
             <select className="field" value={form.linkedUserId} onChange={(event) => setForm({ ...form, linkedUserId: event.target.value })}>
@@ -439,49 +484,64 @@ export function FounderDashboard() {
           </select>
         </div>
 
-        <ul className="mt-4 divide-y divide-line">
-          {visibleTodos.length === 0 ? <li className="py-6 text-sm text-mute">No tasks match these filters.</li> : null}
-          {visibleTodos.map((todo) => (
-            <li key={todo.id} className="py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className={`font-medium ${todo.status === "DONE" ? "text-mute line-through" : ""}`}>{todo.title}</p>
-                    <PriorityPill priority={todo.priorityLabel === "Medium" ? "Med" : todo.priorityLabel} />
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${todo.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
-                      {todo.status === "DONE" ? "Done today" : todo.statusLabel}
-                    </span>
-                    <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">{todo.categoryLabel}</span>
-                    {todo.carriedOver && todo.carriedFrom ? (
-                      <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-semibold text-clay">
-                        Carried over from {formatDateOnly(todo.carriedFrom)}
-                      </span>
-                    ) : null}
-                  </div>
-                  {todo.detail ? <p className="mt-1 text-sm text-mute">{todo.detail}</p> : null}
-                  <p className="mt-1 text-xs text-mute">
-                    {[todo.dueDate ? `Due ${todo.dueDate}` : "No due date", todo.linkedUser ? `For ${todo.linkedUser.name}` : ""]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {todo.status !== "DONE" ? (
-                    <button type="button" className="btn btn-primary px-4 py-2 text-sm" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "DONE" }, "Marked done for today")}>
-                      Mark Done
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "PENDING" }, "Reopened")}>
-                      Reopen
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => startEdit(todo)}>Edit</button>
-                  <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => removeTodo(todo.id)}>Delete</button>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-4 grid gap-5">
+          {visibleTodos.length === 0 ? <p className="py-6 text-sm text-mute">No tasks match these filters.</p> : null}
+          {TODO_SECTIONS.map((section) => {
+            const rows = visibleTodos.filter((todo) => todo.category === section.key);
+            if (rows.length === 0) return null;
+            return (
+              <section key={section.key}>
+                <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-mute">{section.label}</h3>
+                <ul className="mt-2 divide-y divide-line">
+                  {rows.map((todo) => (
+                    <li key={todo.id} className="py-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className={`font-medium ${todo.status === "DONE" ? "text-mute line-through" : ""}`}>{todo.title}</p>
+                            <PriorityPill priority={todo.priorityLabel === "Medium" ? "Med" : todo.priorityLabel} />
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${todo.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
+                              {todo.status === "DONE" ? "Done today" : todo.statusLabel}
+                            </span>
+                            <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">{todo.categoryLabel}</span>
+                            <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-mute">{todo.activityLabel}</span>
+                            {todo.dueTime ? (
+                              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[11px] font-semibold text-gold">{todo.dueTime} PKT</span>
+                            ) : null}
+                            {todo.carriedOver && todo.carriedFrom ? (
+                              <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-semibold text-clay">
+                                Carried over from {formatDateOnly(todo.carriedFrom)}
+                              </span>
+                            ) : null}
+                          </div>
+                          {todo.detail ? <p className="mt-1 text-sm text-mute">{todo.detail}</p> : null}
+                          <p className="mt-1 text-xs text-mute">
+                            {[todo.dueDate ? `Due ${todo.dueDate}` : "No due date", todo.dueTime ? `${todo.dueTime} PKT` : "No time set", todo.linkedUser ? `For ${todo.linkedUser.name}` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {todo.status !== "DONE" ? (
+                            <button type="button" className="btn btn-primary px-4 py-2 text-sm" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "DONE" }, "Marked done for today")}>
+                              Mark Done
+                            </button>
+                          ) : (
+                            <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => patchTodo(todo.id, { status: "PENDING" }, "Reopened")}>
+                              Reopen
+                            </button>
+                          )}
+                          <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => startEdit(todo)}>Edit</button>
+                          <button type="button" className="btn btn-danger px-3 py-1.5 text-xs" disabled={busy === todo.id} onClick={() => removeTodo(todo.id)}>Delete</button>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       </section>
 
       <section>
@@ -567,7 +627,6 @@ export function FounderDashboard() {
 
       <section className="grid items-stretch gap-4">
         <div className="grid h-full gap-4">
-          <OutreachStatsCard data={data} />
           <LinkedInHelper
             data={data}
             busy={busy}
@@ -604,6 +663,7 @@ export function FounderDashboard() {
               detail: template.detail,
               category: template.category,
               priority: template.priority,
+              dueTime: template.dueTime,
             });
           }}
           onCancel={() => {
@@ -736,28 +796,7 @@ export function FounderDashboard() {
       </section>
         </div>
 
-        <aside className="grid content-start gap-4 lg:sticky lg:top-4">
-          <TradingChecklist
-            todos={data.tradingTodos.filter((todo) => todo.status !== "DONE" || todo.dueDate === data.today || todo.carriedOver)}
-            busy={busy}
-            onToggle={(todo) =>
-              patchTodo(todo.id, { status: todo.status === "DONE" ? "PENDING" : "DONE" }, todo.status === "DONE" ? "Reopened" : "Done")
-            }
-            onAdd={async (title) => {
-              setBusy("trading-add");
-              try {
-                await api("/api/founder/todos", {
-                  method: "POST",
-                  body: JSON.stringify({ title, category: "TRADING", priority: "HIGH", dueDate: data.today }),
-                });
-                await refresh("Trading task added");
-              } catch (err) {
-                notify(err instanceof Error ? err.message : "Could not add");
-              } finally {
-                setBusy(null);
-              }
-            }}
-          />
+        <aside className="grid content-start gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain">
           <TradeSignalsPanel
             items={data.tradeSignals}
             tab={tradeTab}
@@ -854,7 +893,7 @@ function TradeSignalsPanel({
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Trade Signals</h2>
         <p className="text-sm text-mute">
-          LiquidityPro Ready tickets land here from the four desks. Open Desk 1–4 from the Trading Checklist, then accept, reject, or mark done yourself. You still place the Exness order.
+          LiquidityPro Ready tickets land here from the four desks. Accept, reject, or mark done yourself. You still place the Exness order.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
@@ -1032,6 +1071,7 @@ function DemoOutreachPanel({
               <div>
                 <h3 className="font-display text-xl">{item.businessName}</h3>
                 <p className="text-sm text-mute">{[item.businessArea, item.category].filter(Boolean).join(" · ")}</p>
+                <p className="mt-1 text-xs font-medium text-pine">{item.bestTimeLabel}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${followUpDue ? "bg-clay-soft text-clay" : item.status === "DONE" ? "bg-pine-soft text-pine-dark" : "bg-gold-soft text-gold"}`}>
@@ -1072,9 +1112,9 @@ function DemoOutreachPanel({
                 </div>
               ) : null}
             </dl>
-            {item.outreachMessage ? (
-              <p className="mt-3 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 text-sm leading-6">{item.outreachMessage}</p>
-            ) : null}
+            <p className="mt-3 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 text-sm leading-6">
+              {item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)}
+            </p>
             {item.status === "DONE" && item.followUpMessage && !item.followUpClosed ? (
               <div className="mt-3 rounded-xl border border-line px-3 py-2">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">
@@ -1085,7 +1125,7 @@ function DemoOutreachPanel({
             ) : null}
             {item.completedAt ? <p className="mt-2 text-xs text-mute">Reached {formatStamp(item.completedAt)}</p> : null}
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
-              {item.outreachMessage ? <CopyButton value={item.outreachMessage} label="Copy Message" /> : null}
+              <CopyButton value={item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)} label="Copy Message" />
               {item.status === "DONE" && item.followUpMessage && !item.followUpClosed ? (
                 <CopyButton value={item.followUpMessage} label="Copy Follow-up" />
               ) : null}
@@ -1203,7 +1243,7 @@ function LinkedInHelper({
     <section className="card flex h-full flex-col p-5">
       <h2 className="font-display text-2xl">Daily LinkedIn Post</h2>
       <p className="mt-1 text-sm text-mute">
-        {post ? "Copy today's ready post with hashtags, publish it with the image, then mark it posted." : "Share what is current in Flutter and AI this week, post, then mark done."}
+        {post ? "Copy today's ready post. It uses generic app types, a developer problem, a fix, and a checklist people can save." : "Today's post is prepared with generic app types only. No client names."}
       </p>
       <a className="btn btn-ghost mt-3 px-3 py-1.5 text-xs" href={data.linkedin.profileUrl} target="_blank" rel="noreferrer">
         Open LinkedIn
@@ -1336,6 +1376,10 @@ function DailyTemplatesPanel({
             ))}
           </select>
         </label>
+        <label>
+          <span className="label">Time</span>
+          <input className="field" type="time" value={form.dueTime} onChange={(event) => onForm({ ...form, dueTime: event.target.value })} />
+        </label>
         <div className="flex flex-wrap gap-2 md:col-span-2">
           <button className="btn btn-primary" disabled={busy === "template-save"}>{editing ? "Save repeating task" : "Add repeating task"}</button>
           {editing || showForm ? (
@@ -1350,7 +1394,7 @@ function DailyTemplatesPanel({
             <div>
               <p className={`font-medium ${template.active ? "" : "text-mute"}`}>{template.title}</p>
               <p className="text-xs text-mute">
-                {template.categoryLabel} · {template.priorityLabel} · {template.active ? "Active" : "Paused"}
+                {template.categoryLabel} · {template.priorityLabel} · {template.dueTime ? `${template.dueTime} PKT` : "No time"} · {template.active ? "Active" : "Paused"}
               </p>
               {template.detail ? <p className="mt-1 text-sm text-mute">{template.detail}</p> : null}
             </div>

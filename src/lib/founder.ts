@@ -24,8 +24,10 @@ import {
 } from "./founder-meta";
 import { ensureFounderSchema } from "./founder-schema";
 import { PRIORITY_LABEL, STATUS_LABEL, TERMINAL, hasDirectContact } from "./labels";
+import { ensureTodayGenericLinkedInPost } from "./linkedin-draft";
 import { LINKEDIN_PROFILE_URL, linkedInIdeasForDate } from "./linkedin-ideas";
 import { getTodayLinkedInPost } from "./linkedin-post";
+import { isDueTime } from "./outreach-time";
 import { listDashboardTradeSignals } from "./trade-signals";
 import type {
   DayMetricsJSON,
@@ -61,6 +63,7 @@ function toTodoJSON(
     priority: TodoPriority;
     status: TodoStatus;
     dueDate: Date | null;
+    dueTime: string;
     routineKey: string | null;
     completedAt: Date | null;
     createdAt: Date;
@@ -82,6 +85,8 @@ function toTodoJSON(
     status: row.status,
     statusLabel: TODO_STATUS_LABEL[row.status],
     dueDate,
+    dueTime: row.dueTime || "",
+    activityLabel: activityLabel(row.routineKey, row.category),
     linkedUser: row.linkedUser,
     routineKey: row.routineKey,
     completedAt: row.completedAt?.toISOString() ?? null,
@@ -112,8 +117,30 @@ function sortTodos(rows: FounderTodoJSON[]) {
   return [...rows].sort((a, b) => {
     if (STATUS_RANK[a.status] !== STATUS_RANK[b.status]) return STATUS_RANK[a.status] - STATUS_RANK[b.status];
     if (PRIORITY_RANK[a.priority] !== PRIORITY_RANK[b.priority]) return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+    if ((a.dueTime || "99:99") !== (b.dueTime || "99:99")) return (a.dueTime || "99:99").localeCompare(b.dueTime || "99:99");
     return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
   });
+}
+
+function activityLabel(routineKey: string | null, category: TodoCategory) {
+  if (routineKey === "linkedin-post") return "LinkedIn post";
+  if (routineKey === "outreach-leads" || routineKey === "inbound-agency-partners") return "New outreach";
+  if (routineKey === "outreach-followups") return "Follow-up";
+  if (routineKey === "outreach-uae") return "Reply check";
+  if (routineKey === "inbound-app-teardown") return "App rescue note";
+  if (routineKey === "inbound-hardware-suppliers") return "Supplier outreach";
+  if (routineKey === "azam-report" || routineKey === "team-performance") return "Team review";
+  if (routineKey === "inbound-short-reel") return "Short video";
+  if (routineKey === "inbound-seo-calculator") return "Website tool";
+  if (routineKey === "inbound-flutter-oss") return "Open source";
+  return TODO_CATEGORY_LABEL[category];
+}
+
+function parseDueTime(value: string | null | undefined) {
+  const dueTime = (value || "").trim();
+  if (!dueTime) return "";
+  if (!isDueTime(dueTime)) throw new HttpError(400, "Use a HH:MM time");
+  return dueTime;
 }
 
 export type TodoWrite = {
@@ -123,6 +150,7 @@ export type TodoWrite = {
   priority?: string;
   status?: string;
   dueDate?: string | null;
+  dueTime?: string | null;
   linkedUserId?: string | null;
   routineKey?: string | null;
   routineDate?: string | null;
@@ -165,6 +193,7 @@ function cleanTodoWrite(input: TodoWrite) {
     priority: parsePriority(input.priority),
     status: parseStatus(input.status),
     dueDate,
+    dueTime: parseDueTime(input.dueTime),
     linkedUserId: input.linkedUserId,
     routineKey,
     routineDate: routineKey ? routineDate : null,
@@ -208,6 +237,7 @@ export async function createFounderTodo(actor: SessionUser, input: TodoWrite): P
       priority: cleaned.priority,
       status: cleaned.status,
       dueDate: cleaned.dueDate ? dateOnlyToDate(cleaned.dueDate) : null,
+      dueTime: cleaned.dueTime,
       linkedUserId: await assertLinkedUser(cleaned.linkedUserId),
       routineKey: cleaned.routineKey,
       routineDate: cleaned.routineDate ? dateOnlyToDate(cleaned.routineDate) : null,
@@ -282,6 +312,7 @@ export async function updateFounderTodo(actor: SessionUser, id: string, input: T
     priority?: TodoPriority;
     status?: TodoStatus;
     dueDate?: Date | null;
+    dueTime?: string;
     linkedUserId?: string | null;
     completedAt?: Date | null;
   } = {};
@@ -303,6 +334,7 @@ export async function updateFounderTodo(actor: SessionUser, id: string, input: T
     data.completedAt = data.status === "DONE" ? current.completedAt ?? new Date() : null;
   }
   if (input.dueDate !== undefined) data.dueDate = input.dueDate ? dateOnlyToDate(input.dueDate) : null;
+  if (input.dueTime !== undefined) data.dueTime = parseDueTime(input.dueTime);
   if (input.linkedUserId !== undefined) data.linkedUserId = await assertLinkedUser(input.linkedUserId);
   const row = await prisma.founderTodo.update({ where: { id }, data, include: todoInclude });
   if (input.status !== undefined) {
@@ -327,6 +359,7 @@ export async function loadTodayRoutine(actor: SessionUser): Promise<{ added: num
 async function ensureDailyFounderState(actor: SessionUser) {
   await generateTodayRepeatingTasks(actor.id);
   await seedTodayDemoOutreach(actor.id);
+  await ensureTodayGenericLinkedInPost();
 }
 
 function hoursLabel(checkInAt: Date | null | undefined, checkOutAt: Date | null | undefined): string | null {

@@ -12,6 +12,7 @@ const patchSchema = z.object({
   detail: z.string().trim().max(4000).optional(),
   category: z.string().trim().optional(),
   priority: z.string().trim().optional(),
+  dueTime: z.string().trim().max(5).optional(),
   active: z.boolean().optional(),
 });
 

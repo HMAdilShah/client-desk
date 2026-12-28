@@ -3,6 +3,7 @@ import { HttpError, type SessionUser } from "./auth";
 import { dateOnlyToDate, karachiDate } from "./dates";
 import { prisma } from "./db";
 import { TODO_CATEGORY_LABEL, TODO_PRIORITY_LABEL, parseCategory, parsePriority } from "./founder-meta";
+import { isDueTime } from "./outreach-time";
 import type { DailyTaskTemplateJSON, TodoCategoryKey, TodoPriorityKey } from "./types";
 
 export const DEFAULT_DAILY_TEMPLATES: {
@@ -11,6 +12,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
   detail: string;
   category: TodoCategoryKey;
   priority: TodoPriorityKey;
+  dueTime: string;
 }[] = [
   {
     key: "trading-morning",
@@ -18,6 +20,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Open the four LiquidityPro desks and review Ready, Behind ready, SMC, Stop entry, and Position tickets. Desk 1 https://hmadilshah.github.io/liquidity-pro-webapp/focus/ Desk 2 https://hmadilshah.github.io/liquidity-pro-webapp/focus2/ Desk 3 https://hmadilshah.github.io/liquidity-pro-webapp/wide1/ Desk 4 https://hmadilshah.github.io/liquidity-pro-webapp/wide2/. Ready tickets also land in Trade Signals on this dashboard. Place any order yourself on Exness https://my.exness.com/. Public desk prices are not Exness fills. Sat–Sun PKT the desks watch BTCUSD and ETHUSD only.",
     category: "TRADING",
     priority: "HIGH",
+    dueTime: "09:00",
   },
   {
     key: "trading-ready",
@@ -25,6 +28,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Open each desk and check Ready: Desk 1 https://hmadilshah.github.io/liquidity-pro-webapp/focus/ Desk 2 https://hmadilshah.github.io/liquidity-pro-webapp/focus2/ Desk 3 https://hmadilshah.github.io/liquidity-pro-webapp/wide1/ Desk 4 https://hmadilshah.github.io/liquidity-pro-webapp/wide2/. Ready tickets also appear in Trade Signals on this dashboard. If you take a ticket, place it yourself on Exness https://my.exness.com/.",
     category: "TRADING",
     priority: "HIGH",
+    dueTime: "13:00",
   },
   {
     key: "trading-trail",
@@ -32,6 +36,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "On each desk, open Placed and trailing: Desk 1 https://hmadilshah.github.io/liquidity-pro-webapp/focus/ Desk 2 https://hmadilshah.github.io/liquidity-pro-webapp/focus2/ Desk 3 https://hmadilshah.github.io/liquidity-pro-webapp/wide1/ Desk 4 https://hmadilshah.github.io/liquidity-pro-webapp/wide2/. If a trade needs the stop moved, update it yourself on Exness https://my.exness.com/.",
     category: "TRADING",
     priority: "HIGH",
+    dueTime: "16:00",
   },
   {
     key: "outreach-leads",
@@ -39,6 +44,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Your daily target is 10 new outreach messages. Copy each ready message, send it yourself, then mark that person reached. Follow-ups are extra and do not count toward the 10.",
     category: "OUTREACH",
     priority: "HIGH",
+    dueTime: "10:30",
   },
   {
     key: "outreach-followups",
@@ -46,6 +52,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Open Outreach, copy each follow-up that is due, send it, then mark Follow-up sent. These sit on top of the 10 new people.",
     category: "OUTREACH",
     priority: "HIGH",
+    dueTime: "11:00",
   },
   {
     key: "outreach-uae",
@@ -53,6 +60,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Read replies from people already contacted. If a contact is missing, mark Contact not found. If a demo would help, leave it on Needs your approval until you approve it.",
     category: "OUTREACH",
     priority: "HIGH",
+    dueTime: "16:00",
   },
   {
     key: "azam-report",
@@ -60,6 +68,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Read Azam's previous working day report and today's report, then log any action or next task.",
     category: "TEAM",
     priority: "HIGH",
+    dueTime: "09:30",
   },
   {
     key: "team-performance",
@@ -67,13 +76,15 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Check Iqra's outreach numbers, then Adnan, Hassan, and the rest of the developers' work reports.",
     category: "TEAM",
     priority: "HIGH",
+    dueTime: "17:00",
   },
   {
     key: "linkedin-post",
     title: "Daily LinkedIn Post",
-    detail: "Publish one LinkedIn post from your Flutter portfolio or a current mobile/AI trend, then mark this done.",
+    detail: "Publish today's ready LinkedIn post. It uses generic app types only, with a problem, a fix, and a checklist people can save. Then mark this done.",
     category: "AGENCY",
     priority: "HIGH",
+    dueTime: "12:30",
   },
   {
     key: "inbound-agency-partners",
@@ -81,6 +92,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Open Outreach. The partnership messages are already written for Digital Glue, Overtime AGC, Ayrahs, Bold Marketing, Oak Marketing, Alvand, Algo Agency, Karaz, Aura Group, and Digital Angle. Copy each one and send it yourself.",
     category: "OUTREACH",
     priority: "HIGH",
+    dueTime: "14:30",
   },
   {
     key: "inbound-app-teardown",
@@ -88,6 +100,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Open Outreach. Dailymealz is ready: Play Store 2.6 stars, public reviews mention changing today's meal and the app feeling hard to use. Send the note. No demo or video until you approve it.",
     category: "OUTREACH",
     priority: "HIGH",
+    dueTime: "11:00",
   },
   {
     key: "inbound-short-reel",
@@ -95,6 +108,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Share a 30s screen clip of a real POS, kitchen, delivery, or salon demo. Sign it as Adil from Zephyr Solutions, with WhatsApp +92 320 4878519.",
     category: "AGENCY",
     priority: "MEDIUM",
+    dueTime: "18:00",
   },
   {
     key: "inbound-hardware-suppliers",
@@ -102,6 +116,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Reach out to thermal printer, POS hardware, clinic, or salon suppliers in Pakistan, UAE, Saudi, or UK offering a flat per-client referral commission.",
     category: "OUTREACH",
     priority: "MEDIUM",
+    dueTime: "15:00",
   },
   {
     key: "inbound-seo-calculator",
@@ -109,6 +124,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Ship or improve a problem-specific free tool (e.g. Talabat/Just Eat commission calculator, Saudi ZATCA QR generator, clinic no-show calculator) targeting the 5 focus markets.",
     category: "AGENCY",
     priority: "MEDIUM",
+    dueTime: "19:00",
   },
   {
     key: "inbound-flutter-oss",
@@ -116,8 +132,16 @@ export const DEFAULT_DAILY_TEMPLATES: {
     detail: "Advance a practical Gulf/UK Flutter package (Saudi ZATCA QR widget, RTL POS thermal printer starter, or WhatsApp booking kit) to pull inbound founder/CTO leads.",
     category: "AGENCY",
     priority: "LOW",
+    dueTime: "20:00",
   },
 ];
+
+function parseDueTime(value: string | undefined) {
+  const dueTime = (value || "").trim();
+  if (!dueTime) return "";
+  if (!isDueTime(dueTime)) throw new HttpError(400, "Use a HH:MM time");
+  return dueTime;
+}
 
 function slugKey(title: string) {
   const slug = title
@@ -135,6 +159,7 @@ function toTemplateJSON(row: {
   detail: string;
   category: TodoCategory;
   priority: TodoPriority;
+  dueTime: string;
   active: boolean;
   sortOrder: number;
 }): DailyTaskTemplateJSON {
@@ -147,6 +172,7 @@ function toTemplateJSON(row: {
     categoryLabel: TODO_CATEGORY_LABEL[row.category],
     priority: row.priority,
     priorityLabel: TODO_PRIORITY_LABEL[row.priority],
+    dueTime: row.dueTime || "",
     active: row.active,
     sortOrder: row.sortOrder,
   };
@@ -200,7 +226,8 @@ export async function ensureDailyTemplates(ownerId: string) {
           detail: item.detail,
           category: item.category,
           priority: item.priority,
-          active: true,
+          dueTime: item.dueTime,
+          active: item.category !== "TRADING",
           sortOrder,
         };
       }),
@@ -229,14 +256,49 @@ async function syncManagedDailyTemplates(ownerId: string) {
     if (!next) continue;
     const current = await prisma.dailyTaskTemplate.findFirst({ where: { ownerId, key } });
     if (!current) continue;
-    if (current.title === next.title && current.detail === next.detail) continue;
+    const pauseTrading = next.category === "TRADING";
+    if (
+      current.title === next.title &&
+      current.detail === next.detail &&
+      current.dueTime === next.dueTime &&
+      (!pauseTrading || !current.active)
+    ) {
+      continue;
+    }
     await prisma.dailyTaskTemplate.update({
       where: { id: current.id },
-      data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
+      data: {
+        title: next.title,
+        detail: next.detail,
+        category: next.category,
+        priority: next.priority,
+        dueTime: next.dueTime,
+        active: pauseTrading ? false : current.active,
+      },
     });
     await prisma.founderTodo.updateMany({
       where: { ownerId, routineKey: key, status: { not: "DONE" } },
-      data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority },
+      data: { title: next.title, detail: next.detail, category: next.category, priority: next.priority, dueTime: next.dueTime },
+    });
+  }
+  await prisma.dailyTaskTemplate.updateMany({
+    where: { ownerId, category: "TRADING", active: true },
+    data: { active: false },
+  });
+  const timed = await prisma.dailyTaskTemplate.findMany({
+    where: { ownerId },
+    select: { key: true, dueTime: true },
+  });
+  for (const row of timed) {
+    const next = DEFAULT_DAILY_TEMPLATES.find((item) => item.key === row.key);
+    const dueTime = row.dueTime || next?.dueTime || "";
+    if (!dueTime) continue;
+    if (row.dueTime !== dueTime) {
+      await prisma.dailyTaskTemplate.updateMany({ where: { ownerId, key: row.key }, data: { dueTime } });
+    }
+    await prisma.founderTodo.updateMany({
+      where: { ownerId, routineKey: row.key, dueTime: "", status: { not: "DONE" } },
+      data: { dueTime },
     });
   }
 }
@@ -269,6 +331,7 @@ export async function generateTodayRepeatingTasks(ownerId: string) {
         priority: item.priority,
         status: "PENDING",
         dueDate,
+        dueTime: item.dueTime || "",
         routineKey: item.key,
         routineDate: dueDate,
       },
@@ -293,6 +356,7 @@ export type TemplateWrite = {
   detail?: string;
   category?: string;
   priority?: string;
+  dueTime?: string;
   active?: boolean;
 };
 
@@ -336,6 +400,7 @@ export async function createDailyTemplate(actor: SessionUser, input: TemplateWri
       detail: cleaned.detail || "",
       category: parseCategory(input.category),
       priority: parsePriority(input.priority),
+      dueTime: parseDueTime(input.dueTime),
       active: input.active !== false,
       sortOrder: (last?.sortOrder ?? -1) + 1,
     },
@@ -407,6 +472,7 @@ export async function updateDailyTemplate(actor: SessionUser, id: string, input:
     detail?: string;
     category?: TodoCategory;
     priority?: TodoPriority;
+    dueTime?: string;
     active?: boolean;
   } = {};
   if (input.title !== undefined) {
@@ -422,6 +488,7 @@ export async function updateDailyTemplate(actor: SessionUser, id: string, input:
   }
   if (input.category !== undefined) data.category = parseCategory(input.category);
   if (input.priority !== undefined) data.priority = parsePriority(input.priority);
+  if (input.dueTime !== undefined) data.dueTime = parseDueTime(input.dueTime);
   if (input.active !== undefined) data.active = Boolean(input.active);
   const row = await prisma.dailyTaskTemplate.update({ where: { id }, data });
   if (row.active) await generateTodayRepeatingTasks(actor.id);
