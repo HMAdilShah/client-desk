@@ -115,14 +115,18 @@ export function FounderDashboard() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      api<{ signals: TradeSignalJSON[] }>("/api/founder/trade-signals")
-        .then((listed) => {
+      Promise.all([
+        api<FounderDashboardJSON>("/api/founder"),
+        api<{ signals: TradeSignalJSON[] }>("/api/founder/trade-signals").catch(() => null),
+      ])
+        .then(([next, listed]) => {
           setData((current) => {
-            if (!current) return current;
+            if (!current) return next;
+            const signals = listed?.signals || next.tradeSignals;
             const previous = new Set((current.tradeSignals || []).map((signal) => signal.id));
-            const arrived = listed.signals.find((signal) => signal.status === "pending" && !previous.has(signal.id));
+            const arrived = signals.find((signal) => signal.status === "pending" && !previous.has(signal.id));
             if (arrived) notify(`${arrived.direction} ${arrived.symbol} is ready`);
-            return { ...current, tradeSignals: listed.signals };
+            return { ...current, tradingTodos: next.tradingTodos, tradeSignals: signals };
           });
         })
         .catch(() => undefined);
@@ -295,7 +299,9 @@ export function FounderDashboard() {
 
   return (
     <div data-testid="founder-dashboard" className="mx-auto max-w-7xl">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <section className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-mute">{data.dateLabel} · Pakistan time</p>
           <h1 className="font-display text-4xl tracking-tight">My Dashboard</h1>
@@ -313,8 +319,6 @@ export function FounderDashboard() {
         <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" />
       </section>
 
-      <section className="mt-4 grid items-start gap-4 lg:grid-cols-2">
-        <div className="grid gap-4">
       <section id="todo-form" className="card p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -732,7 +736,7 @@ export function FounderDashboard() {
       </section>
         </div>
 
-        <aside className="grid gap-4 lg:sticky lg:top-4">
+        <aside className="grid content-start gap-4 lg:sticky lg:top-4">
           <TradingChecklist
             todos={data.tradingTodos.filter((todo) => todo.status !== "DONE" || todo.dueDate === data.today || todo.carriedOver)}
             busy={busy}

@@ -2,7 +2,7 @@ import type { TodoStatus } from "@prisma/client";
 import { HttpError, type SessionUser } from "./auth";
 import { dateOnlyToDate, dateToISODate, karachiDate, suggestedFollowUp } from "./dates";
 import { prisma } from "./db";
-import { TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./demo-outreach-seed";
+import { READY_OUTREACH, TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./demo-outreach-seed";
 import { TODO_STATUS_LABEL } from "./founder-meta";
 import type { DemoOutreachJSON, TodoStatusKey } from "./types";
 import { partnershipMessage } from "./partnership-message";
@@ -149,6 +149,10 @@ async function ensureLinkedTodo(ownerId: string, outreach: { id: string; busines
 
 async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnType<typeof cleanWrite>, skipIfPresent: boolean) {
   const demoUrl = normalizeDemoUrl(input.demoUrl || "") || null;
+  const named = await prisma.demoOutreach.findFirst({
+    where: { ownerId, businessName: input.businessName.trim() },
+  });
+  if (named && skipIfPresent) return { created: false, row: named };
   if (demoUrl) {
     const existing = await prisma.demoOutreach.findUnique({ where: { demoUrl } });
     if (existing) {
@@ -177,7 +181,7 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
 }
 
 export async function seedTodayDemoOutreach(ownerId: string) {
-  for (const item of TODAY_DEMO_OUTREACH) {
+  for (const item of [...TODAY_DEMO_OUTREACH, ...READY_OUTREACH]) {
     await insertOutreach(ownerId, item, true);
   }
 }
