@@ -361,6 +361,23 @@ model DailyTaskTemplate {
   @@index([ownerId, active])
 }
 
+model FounderWork {
+  id        String   @id @default(cuid())
+  ownerId   String
+  key       String
+  title     String
+  detail    String   @default("")
+  prompt    String   @default("")
+  kind      String   @default("PACKAGE")
+  status    String   @default("NEEDS_APPROVAL")
+  resultUrl String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([ownerId, key])
+  @@index([ownerId, status])
+}
+
 model DailyLinkedInPost {
   id              String    @id @default(cuid())
   dateKey         String    @unique

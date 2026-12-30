@@ -140,6 +140,17 @@ export type LinkedInIdeaJSON = {
   prompt: string;
 };
 
+export type FounderWorkJSON = {
+  id: string;
+  key: string;
+  title: string;
+  detail: string;
+  prompt: string;
+  kind: string;
+  status: "NEEDS_APPROVAL" | "APPROVED" | "SKIPPED" | "READY";
+  resultUrl: string;
+};
+
 export type DailyLinkedInPostJSON = {
   id: string;
   dateKey: string;
@@ -284,6 +295,7 @@ export type FounderDashboardJSON = {
   outreachStats: OutreachStatsJSON;
   tradingTodos: FounderTodoJSON[];
   demoOutreach: DemoOutreachJSON[];
+  workApprovals: FounderWorkJSON[];
   dailyTemplates: DailyTaskTemplateJSON[];
   linkedin: {
     profileUrl: string;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { assertIngest, requireAdmin } from "@/lib/auth";
-import { createDemoOutreach, ingestDemoOutreach, parseIngestOutreachBody } from "@/lib/demo-outreach";
+import { assertIngest, requireAdmin, requireAdminOrIngest } from "@/lib/auth";
+import { createDemoOutreach, ingestDemoOutreach, listDemoOutreach, parseIngestOutreachBody, seedTodayDemoOutreach } from "@/lib/demo-outreach";
 import { ensureFounderSchema } from "@/lib/founder-schema";
 import { bad, fail } from "@/lib/route";
 
@@ -16,6 +16,17 @@ const createSchema = z.object({
   contactEmail: z.string().trim().max(200).optional(),
   outreachMessage: z.string().trim().max(4000).optional(),
 });
+
+export async function GET(req: Request) {
+  try {
+    await ensureFounderSchema();
+    const user = await requireAdminOrIngest(req.headers.get("authorization"));
+    await seedTodayDemoOutreach(user.id);
+    return NextResponse.json({ items: await listDemoOutreach(user.id) });
+  } catch (error) {
+    return fail(error);
+  }
+}
 
 export async function POST(req: Request) {
   try {

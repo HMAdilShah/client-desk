@@ -297,6 +297,8 @@ When My Dashboard loads, it creates today's active repeating tasks if they are n
 
 Developers such as Azam, Adnan, and Hassan show attendance plus the previous working day and today work-report text. Iqra and other outreach teammates keep the leads-contacted / replies / proposals / won view.
 
+Other AI platforms can use the same ingest token. The paste-ready commands and the Codex prompt are in `FOUNDER-INGEST.md`. `GET /api/founder/snapshot` returns today's todos, outreach, approval work, repeating tasks, and the LinkedIn draft. Ingest can add outreach without a demo URL, mark a todo done, and post a published package URL only after Adil has approved that work on the dashboard.
+
 ### GET and POST /api/founder/todos
 
 The assistant can list and push founder tasks with the same bearer token as lead ingest. An admin session cookie still works for the dashboard.

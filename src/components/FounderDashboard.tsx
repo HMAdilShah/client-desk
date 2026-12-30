@@ -9,6 +9,7 @@ import type {
   DayMetricsJSON,
   DemoOutreachJSON,
   FounderDashboardJSON,
+  FounderWorkJSON,
   FounderTodoJSON,
   TeamPersonJSON,
   TodoCategoryKey,
@@ -389,12 +390,25 @@ export function FounderDashboard() {
       {dashTab === "mine" ? (
       <ApprovalQueue
         items={data.demoOutreach.filter((item) => item.demoApproval === "NEEDS_APPROVAL")}
+        workItems={(data.workApprovals || []).filter((item) => item.status === "NEEDS_APPROVAL")}
+        approvedWork={(data.workApprovals || []).filter((item) => item.status === "APPROVED")}
         busy={busy}
         onApproval={async (item, demoApproval) => {
           setBusy(item.id);
           try {
             await api(`/api/founder/demo-outreach/${item.id}`, { method: "PATCH", body: JSON.stringify({ demoApproval }) });
             await refresh(demoApproval === "APPROVED" ? "Approved. A demo can be built now." : "Demo skipped.");
+          } catch (err) {
+            notify(err instanceof Error ? err.message : "Could not update the approval");
+          } finally {
+            setBusy(null);
+          }
+        }}
+        onWorkApproval={async (item, status) => {
+          setBusy(item.id);
+          try {
+            await api(`/api/founder/work/${item.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+            await refresh(status === "APPROVED" ? "Approved. The package or page can be built now." : "Work skipped.");
           } catch (err) {
             notify(err instanceof Error ? err.message : "Could not update the approval");
           } finally {
@@ -929,19 +943,44 @@ function directionTone(direction: string) {
 
 function ApprovalQueue({
   items,
+  workItems,
+  approvedWork,
   busy,
   onApproval,
+  onWorkApproval,
 }: {
   items: DemoOutreachJSON[];
+  workItems: FounderWorkJSON[];
+  approvedWork: FounderWorkJSON[];
   busy: string | null;
   onApproval: (item: DemoOutreachJSON, demoApproval: "APPROVED" | "SKIPPED") => Promise<void>;
+  onWorkApproval: (item: FounderWorkJSON, status: "APPROVED" | "SKIPPED") => Promise<void>;
 }) {
+  const waiting = items.length + workItems.length;
   return (
     <section className="card p-4">
       <h2 className="font-display text-xl">Approvals</h2>
-      <p className="mt-1 text-sm text-mute">Read the details first. A demo or video is made only after you approve it.</p>
-      {items.length === 0 ? <p className="mt-3 text-sm text-mute">Nothing is waiting for your approval.</p> : null}
+      <p className="mt-1 text-sm text-mute">Read the details first. A demo, video, package, or public page is made only after you approve it.</p>
+      {waiting === 0 ? <p className="mt-3 text-sm text-mute">Nothing is waiting for your approval.</p> : null}
       <div className="mt-3 grid gap-3">
+        {workItems.map((item) => (
+          <article key={item.id} className="rounded-xl border border-line p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="font-medium">{item.title}</h3>
+                <p className="text-xs text-mute">{item.kind === "TOOL" ? "Public tool" : "GitHub package"}</p>
+              </div>
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-[11px] font-semibold text-gold">Needs your approval</span>
+            </div>
+            <p className="mt-2 text-sm leading-5">{item.detail}</p>
+            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-paper px-3 py-2 text-sm leading-5">{item.prompt}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <CopyButton value={item.prompt} label="Copy task prompt" />
+              <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onWorkApproval(item, "APPROVED")}>Approve work</button>
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onWorkApproval(item, "SKIPPED")}>Skip</button>
+            </div>
+          </article>
+        ))}
         {items.map((item) => (
           <article key={item.id} className="rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -961,6 +1000,21 @@ function ApprovalQueue({
               <CopyButton value={item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)} label="Copy note" />
               <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "APPROVED")}>Approve demo</button>
               <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "SKIPPED")}>Skip demo</button>
+            </div>
+          </article>
+        ))}
+        {approvedWork.map((item) => (
+          <article key={item.id} className="rounded-xl border border-line p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="font-medium">{item.title}</h3>
+                <p className="text-xs text-mute">Approved. Build it, then publish the GitHub URL back to this desk.</p>
+              </div>
+              <span className="rounded-full bg-pine-soft px-2 py-0.5 text-[11px] font-semibold text-pine-dark">Approved</span>
+            </div>
+            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-paper px-3 py-2 text-sm leading-5">{item.prompt}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <CopyButton value={item.prompt} label="Copy task prompt" />
             </div>
           </article>
         ))}
@@ -1197,7 +1251,7 @@ function DemoOutreachPanel({
             ) : item.demoApproval === "SKIPPED" ? (
               <p className="mt-2 text-sm text-mute">Demo skipped. Send the partnership message.</p>
             ) : (
-              <p className="mt-2 text-sm text-mute">No demo. Partnership is the offer until you approve a demo.</p>
+              <p className="mt-2 text-sm text-mute">Ready to send. This card is the partnership message. A demo is not part of this send.</p>
             )}
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
               {item.contactPhone ? (

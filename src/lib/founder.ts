@@ -14,6 +14,7 @@ import {
 } from "./dates";
 import { prisma } from "./db";
 import { listDemoOutreach, seedTodayDemoOutreach, syncOutreachFromTodo } from "./demo-outreach";
+import { listFounderWork, seedFounderWork } from "./founder-work";
 import {
   TODO_CATEGORY_LABEL,
   TODO_PRIORITY_LABEL,
@@ -362,6 +363,7 @@ export async function loadTodayRoutine(actor: SessionUser): Promise<{ added: num
 async function ensureDailyFounderState(actor: SessionUser) {
   await generateTodayRepeatingTasks(actor.id);
   await seedTodayDemoOutreach(actor.id);
+  await seedFounderWork(actor.id);
   await backfillTodoTimes(actor.id);
   await ensureTodayGenericLinkedInPost();
 }
@@ -591,7 +593,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
   const todayBounds = karachiDayBounds(today);
   const rangeStart = previousBounds.start < todayBounds.start ? previousBounds.start : todayBounds.start;
 
-  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, dailyTemplates, linkedinPost, tradeSignals] = await Promise.all([
+  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, workApprovals, dailyTemplates, linkedinPost, tradeSignals] = await Promise.all([
     prisma.founderTodo.findMany({
       where: { ownerId: actor.id },
       include: todoInclude,
@@ -647,6 +649,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
       select: { subjectId: true, workDate: true, reviewedAt: true },
     }),
     listDemoOutreach(actor.id),
+    listFounderWork(actor.id),
     listDailyTemplates(actor),
     getTodayLinkedInPost(),
     listDashboardTradeSignals(),
@@ -711,6 +714,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     outreachStats: outreachStatsFrom(leads),
     tradingTodos: todoJSON.filter((todo) => todo.category === "TRADING"),
     demoOutreach,
+    workApprovals,
     dailyTemplates,
     linkedin: {
       profileUrl: LINKEDIN_PROFILE_URL,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireAdminOrIngest } from "@/lib/auth";
 import { isISODate } from "@/lib/dates";
 import { deleteFounderTodo, updateFounderTodo } from "@/lib/founder";
 import { bad, fail } from "@/lib/route";
@@ -25,7 +25,7 @@ const patchSchema = z.object({
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireAdmin();
+    const user = await requireAdminOrIngest(req.headers.get("authorization"));
     const parsed = patchSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return bad(parsed.error.issues[0]?.message || "Invalid task");
     const todo = await updateFounderTodo(user, (await ctx.params).id, parsed.data);

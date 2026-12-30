@@ -117,6 +117,7 @@ function cleanWrite(input: DemoOutreachWrite, requireAll: boolean) {
     contactEmail: (input.contactEmail || "").trim().slice(0, 200),
     outreachMessage,
     followUpMessage: (input.followUpMessage || "").trim().slice(0, 4000),
+    demoApproval: input.demoApproval,
   };
 }
 
@@ -201,7 +202,7 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
           demoUrl,
         }),
       followUpMessage: ("followUpMessage" in input ? input.followUpMessage : "") || defaultFollowUpMessage(input.businessName.trim()),
-      demoApproval: demoUrl ? "APPROVED" : "NONE",
+      demoApproval: demoUrl ? "APPROVED" : parseDemoApproval(("demoApproval" in input ? input.demoApproval : undefined) || "NONE"),
       bestTimeLabel: window.label,
       bestTimeStart: window.start,
       bestTimeEnd: window.end,
@@ -287,13 +288,17 @@ export async function ingestDemoOutreach(items: DemoOutreachWrite[]) {
   let skipped = 0;
   for (const item of items) {
     const data = cleanWrite(item, true);
+    if (data.demoUrl) throw new HttpError(400, "Approve the demo first. Push the business without a demo URL.");
+    if ((data.demoApproval || "").toUpperCase() === "APPROVED") {
+      throw new HttpError(400, "Adil approves a demo on the dashboard. Do not mark it approved from ingest.");
+    }
     const outcome = await insertOutreach(ownerId, data, true);
     if (outcome.created) {
       created += 1;
       results.push({ demoUrl: outcome.row.demoUrl || "", result: "created", id: outcome.row.id });
     } else {
       skipped += 1;
-      results.push({ demoUrl: outcome.row.demoUrl || "", result: "skipped", reason: "Duplicate demo URL", id: outcome.row.id });
+      results.push({ demoUrl: outcome.row.demoUrl || "", result: "skipped", reason: "Already on the outreach list", id: outcome.row.id });
     }
   }
   return { created, skipped, results };
@@ -422,10 +427,10 @@ export function parseIngestOutreachBody(body: unknown): DemoOutreachWrite[] {
     ? body
     : body && typeof body === "object" && Array.isArray((body as { items?: unknown }).items)
       ? (body as { items: unknown[] }).items
-      : body && typeof body === "object" && "demoUrl" in (body as object)
+      : body && typeof body === "object" && ("demoUrl" in (body as object) || "businessName" in (body as object))
         ? [body]
         : null;
-  if (!list) throw new HttpError(400, "Send a demo outreach object or an array of them");
+  if (!list) throw new HttpError(400, "Send an outreach object or an array of them");
   if (list.length === 0) throw new HttpError(400, "Send at least one demo outreach item");
   if (list.length > 200) throw new HttpError(400, "Send at most 200 demo outreach items at a time");
   return list as DemoOutreachWrite[];

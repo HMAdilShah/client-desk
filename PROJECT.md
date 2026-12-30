@@ -20,6 +20,7 @@ A working clone may be at `/tmp/client-desk-work`. `/tmp` can disappear. Keep a 
 - Daily target is 10 new outreach people. Follow-ups are extra.
 - LinkedIn posts use generic app types only.
 - The task list includes the AI signup and free-token flow. Use those tokens on real work in this file and the laptop context file. Do not store API keys in the repo.
+- Other platforms can push the same dashboard work with `FOUNDER-INGEST.md`. They must not approve a demo or publish a package before Adil says yes.
 
 ## Publish
 

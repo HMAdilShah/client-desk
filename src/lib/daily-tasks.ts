@@ -120,16 +120,16 @@ export const DEFAULT_DAILY_TEMPLATES: {
   },
   {
     key: "inbound-seo-calculator",
-    title: "Build or optimize 1 niche SEO calculator on zephyrsols.co.uk",
-    detail: "Ship or improve a problem-specific free tool (e.g. Talabat/Just Eat commission calculator, Saudi ZATCA QR generator, clinic no-show calculator) targeting the 5 focus markets.",
+    title: "Review the clinic calculator and ZATCA helper",
+    detail: "Open Approvals. Read the clinic no-show calculator and the Saudi ZATCA QR helper first. Copy the task prompt into ChatGPT, Claude, Gemini, Groq, or Codex if you want extra tokens used on the same job. Approve only if you want that public page built. Nothing is published before that yes.",
     category: "AGENCY",
     priority: "MEDIUM",
     dueTime: "19:00",
   },
   {
     key: "inbound-flutter-oss",
-    title: "Spend 20 min on open-source Flutter starter kit (pub.dev / GitHub)",
-    detail: "Advance a practical Gulf/UK Flutter package (Saudi ZATCA QR widget, RTL POS thermal printer starter, or WhatsApp booking kit) to pull inbound founder/CTO leads.",
+    title: "Review the WhatsApp booking Flutter kit",
+    detail: "Open Approvals. Read the WhatsApp booking kit details first. Copy the task prompt into another AI platform if you want those tokens used on the same package. Approve only if you want it prepared for GitHub. Nothing is published before that yes.",
     category: "AGENCY",
     priority: "LOW",
     dueTime: "20:00",
@@ -147,7 +147,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
     key: "ai-use-tokens",
     title: "Spend today's free AI tokens on real work",
     detail:
-      "Use leftover free tokens on one real job only: LiquidityPro review, Client Desk work, a LinkedIn post that helps developer search ranking, or a client build, upgrade, or live fix. Do not paste broker passwords, client secrets, or private user data into a free tier. Stop when the useful work is done.",
+      "Open FOUNDER-INGEST.md or copy today's Approvals prompt. Paste it into ChatGPT, Claude, Gemini, Groq, OpenRouter, or Codex. Use leftover free tokens on one real job: a ready outreach row, a LinkedIn post, an approved package, or a Client Desk task. Then push the result back with the ingest commands. Do not paste broker passwords, client secrets, the ingest token into a public chat, or private user data into a free tier.",
     category: "AGENCY",
     priority: "HIGH",
     dueTime: "19:30",
@@ -266,6 +266,8 @@ const MANAGED_DAILY_KEYS = [
   "inbound-agency-partners",
   "inbound-app-teardown",
   "inbound-short-reel",
+  "inbound-seo-calculator",
+  "inbound-flutter-oss",
   "ai-signup-flow",
   "ai-use-tokens",
 ] as const
