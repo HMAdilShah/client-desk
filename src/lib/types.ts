@@ -99,6 +99,7 @@ export type DemoOutreachJSON = {
   demoUrl: string;
   contactPhone: string;
   contactEmail: string;
+  outreachSubject: string;
   outreachMessage: string;
   followUpMessage: string;
   followUpCount: number;
@@ -296,6 +297,14 @@ export type FounderDashboardJSON = {
   tradingTodos: FounderTodoJSON[];
   demoOutreach: DemoOutreachJSON[];
   workApprovals: FounderWorkJSON[];
+  tradeSignalsOn: boolean;
+  dailyProduct: {
+    name: string;
+    category: string;
+    competitorNote: string;
+    offer: string;
+    why: string;
+  };
   dailyTemplates: DailyTaskTemplateJSON[];
   linkedin: {
     profileUrl: string;

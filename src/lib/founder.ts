@@ -14,6 +14,8 @@ import {
 } from "./dates";
 import { prisma } from "./db";
 import { listDemoOutreach, seedTodayDemoOutreach, syncOutreachFromTodo } from "./demo-outreach";
+import { dailyProductForDate } from "./daily-product";
+import { tradeSignalsEnabled } from "./founder-prefs";
 import { listFounderWork, seedFounderWork } from "./founder-work";
 import {
   TODO_CATEGORY_LABEL,
@@ -593,7 +595,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
   const todayBounds = karachiDayBounds(today);
   const rangeStart = previousBounds.start < todayBounds.start ? previousBounds.start : todayBounds.start;
 
-  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, workApprovals, dailyTemplates, linkedinPost, tradeSignals] = await Promise.all([
+  const [todos, people, leads, activities, reports, attendance, reviews, demoOutreach, workApprovals, dailyTemplates, linkedinPost, tradeSignals, signalsOn] = await Promise.all([
     prisma.founderTodo.findMany({
       where: { ownerId: actor.id },
       include: todoInclude,
@@ -653,6 +655,7 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     listDailyTemplates(actor),
     getTodayLinkedInPost(),
     listDashboardTradeSignals(),
+    tradeSignalsEnabled(actor.id),
   ]);
 
   const todoJSON = sortTodos(todos.map((row) => toTodoJSON(row, today)));
@@ -715,6 +718,8 @@ export async function founderDashboard(actor: SessionUser): Promise<FounderDashb
     tradingTodos: todoJSON.filter((todo) => todo.category === "TRADING"),
     demoOutreach,
     workApprovals,
+    tradeSignalsOn: signalsOn,
+    dailyProduct: dailyProductForDate(today),
     dailyTemplates,
     linkedin: {
       profileUrl: LINKEDIN_PROFILE_URL,

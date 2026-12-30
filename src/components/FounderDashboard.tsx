@@ -19,7 +19,7 @@ import type {
   TradeSignalStatus,
 } from "@/lib/types";
 import { inOutreachWindow, karachiClock } from "@/lib/outreach-time";
-import { partnershipMessage } from "@/lib/partnership-message";
+import { partnershipCopy, partnershipMessage, partnershipSubject } from "@/lib/partnership-message";
 import { CopyButton, PriorityPill, Skeleton, Toast } from "./ui";
 
 const TRADING_REVIEW_LINKS = [
@@ -182,7 +182,7 @@ export function FounderDashboard() {
         todo.category !== "TRADING" &&
         todo.dueTime &&
         todo.dueTime <= clock &&
-        (todo.dueDate === data.today || todo.carriedOver),
+        todo.dueDate === data.today,
     );
     if (due.length === 0) return;
     const next = due.find((todo) => !window.sessionStorage.getItem(`task-time-${data.today}-${todo.id}`));
@@ -211,9 +211,8 @@ export function FounderDashboard() {
       if (data.demoOutreach.some((item) => item.todoId === todo.id)) return false;
       if (!showAllTodos && !filters.dueDate) {
         const activeToday = todo.dueDate === data.today;
-        const carried = todo.carriedOver;
         const openUndated = !todo.dueDate && todo.status !== "DONE";
-        if (!activeToday && !carried && !openUndated) return false;
+        if (!activeToday && !openUndated) return false;
       }
       if (filters.category && todo.category !== filters.category) return false;
       if (filters.priority && todo.priority !== filters.priority) return false;
@@ -361,7 +360,7 @@ export function FounderDashboard() {
   const followUpsDue = data.demoOutreach.filter((item) => item.status === "DONE" && !item.followUpClosed && item.nextFollowUp && item.nextFollowUp <= data.today).length;
 
   return (
-    <div data-testid="founder-dashboard" className="mx-auto max-w-[1400px]">
+    <div data-testid="founder-dashboard" className="mx-auto w-full max-w-[1400px]">
       <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs text-mute">{data.dateLabel} · Pakistan time</p>
@@ -376,17 +375,6 @@ export function FounderDashboard() {
         </div>
       </header>
 
-      {dashTab === "mine" ? (
-      <section className="grid items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} / ${data.taskCounts.today} done today`} />
-        <Stat label="Outreach today" value={reachedToday} hint="Target 10 new people" tone="pine" />
-        <Stat label="Follow-ups due" value={followUpsDue} hint="Extra, after the first message" tone="clay" />
-        <Stat label="Carried over" value={data.taskCounts.carriedOver} hint="Unfinished from earlier days" />
-      </section>
-      ) : null}
-
-      <section className={`mt-3 grid items-start gap-3 ${tradingOpen ? "lg:grid-cols-[minmax(0,4fr)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)_auto]"}`}>
-        <div className="grid min-w-0 gap-3">
       {dashTab === "mine" ? (
       <ApprovalQueue
         items={data.demoOutreach.filter((item) => item.demoApproval === "NEEDS_APPROVAL")}
@@ -417,6 +405,18 @@ export function FounderDashboard() {
         }}
       />
       ) : null}
+
+      {dashTab === "mine" ? (
+      <section className="mt-3 grid items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Today's tasks" value={data.taskCounts.today} hint={`${data.taskCounts.doneToday} / ${data.taskCounts.today} done today`} />
+        <Stat label="Outreach today" value={reachedToday} hint="Target 10 new people" tone="pine" />
+        <Stat label="Follow-ups due" value={followUpsDue} hint="Extra, after the first message" tone="clay" />
+        <Stat label="Approvals waiting" value={(data.demoOutreach.filter((item) => item.demoApproval === "NEEDS_APPROVAL").length) + ((data.workApprovals || []).filter((item) => item.status === "NEEDS_APPROVAL").length)} hint="Read the details, then approve or skip" />
+      </section>
+      ) : null}
+
+      <section className={`mt-3 grid items-start gap-3 ${tradingOpen ? "grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]" : "grid-cols-1"}`}>
+        <div className="grid min-w-0 gap-3">
       {dashTab === "mine" ? (
       <>
       <section id="todo-form" className="card p-4">
@@ -424,7 +424,7 @@ export function FounderDashboard() {
           <div>
             <h2 className="font-display text-2xl">Today&apos;s tasks</h2>
             <p className="text-sm text-mute">
-              Tasks are grouped by type. Each one has a time and a category label. Trade signals stay on the right.
+              Today&apos;s tasks only, grouped by type, each with a Pakistan time. Older copies of the same daily task stay hidden.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -688,6 +688,15 @@ export function FounderDashboard() {
 
       <section className="grid items-stretch gap-4">
         <div className="grid h-full gap-4">
+          <section className="card p-5">
+            <h2 className="font-display text-2xl">Today&apos;s own product</h2>
+            <p className="mt-1 text-sm text-mute">A daily product idea in a category where competitors often charge a high subscription. Publish it free or with a very small fee.</p>
+            <p className="mt-3 font-medium">{data.dailyProduct.name}</p>
+            <p className="text-sm text-mute">{data.dailyProduct.category}</p>
+            <p className="mt-2 text-sm leading-6">{data.dailyProduct.why}</p>
+            <p className="mt-2 text-sm text-mute">{data.dailyProduct.competitorNote}</p>
+            <p className="mt-2 text-sm font-medium text-pine">{data.dailyProduct.offer}</p>
+          </section>
           <LinkedInHelper
             data={data}
             busy={busy}
@@ -864,13 +873,34 @@ export function FounderDashboard() {
       ) : null}
         </div>
 
-        <aside className={`grid content-start gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain ${tradingOpen ? "" : "lg:w-12"}`}>
-          <button type="button" className="btn btn-ghost px-2 py-1.5 text-xs" onClick={() => setTradingOpen((open) => !open)}>
-            {tradingOpen ? "Minimize signals" : "Signals"}
-          </button>
+        <aside className={`grid min-w-0 content-start gap-2 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:overscroll-contain ${tradingOpen ? "" : "xl:w-12"}`}>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-ghost px-2 py-1.5 text-xs" onClick={() => setTradingOpen((open) => !open)}>
+              {tradingOpen ? "Minimize signals" : "Signals"}
+            </button>
+            <button
+              type="button"
+              className={`btn px-2 py-1.5 text-xs ${data.tradeSignalsOn ? "btn-ghost" : "btn-primary"}`}
+              onClick={async () => {
+                const next = !data.tradeSignalsOn;
+                setBusy("signals");
+                try {
+                  await api("/api/founder/trade-signals", { method: "PUT", body: JSON.stringify({ tradeSignalsOn: next }) });
+                  await refresh(next ? "Trade signals on" : "Trade signals off. Desks will not add new signals.");
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : "Could not update trade signals");
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            >
+              {data.tradeSignalsOn ? "Subscribe off" : "Subscribe on"}
+            </button>
+          </div>
           {tradingOpen ? (
           <TradeSignalsPanel
-            items={data.tradeSignals}
+            items={data.tradeSignalsOn ? data.tradeSignals : []}
+            subscribed={data.tradeSignalsOn}
             tab={tradeTab}
             busy={busy}
             onTab={setTradeTab}
@@ -995,9 +1025,10 @@ function ApprovalQueue({
               <div><span className="text-mute">Best time: </span>{item.bestTimeLabel}</div>
               <div><span className="text-mute">What you are approving: </span>a demo or short video for this business. The outreach note can still be sent without that.</div>
             </dl>
+            <p className="mt-2 text-sm font-medium">Subject: {item.outreachSubject || partnershipSubject(item.businessName)}</p>
             <p className="mt-2 whitespace-pre-wrap rounded-lg bg-paper px-3 py-2 text-sm leading-5">{item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <CopyButton value={item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)} label="Copy note" />
+              <CopyButton value={`Subject: ${item.outreachSubject || partnershipSubject(item.businessName)}\n\n${item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)}`} label="Copy subject and note" />
               <button type="button" className="btn btn-primary px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "APPROVED")}>Approve demo</button>
               <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" disabled={busy === item.id} onClick={() => onApproval(item, "SKIPPED")}>Skip demo</button>
             </div>
@@ -1025,12 +1056,14 @@ function ApprovalQueue({
 
 function TradeSignalsPanel({
   items,
+  subscribed,
   tab,
   busy,
   onTab,
   onStatus,
 }: {
   items: TradeSignalJSON[];
+  subscribed: boolean;
   tab: TradeSignalStatus;
   busy: string | null;
   onTab: (tab: TradeSignalStatus) => void;
@@ -1045,13 +1078,13 @@ function TradeSignalsPanel({
   const visible = items.filter((item) => item.status === tab);
   return (
     <section className="card overflow-hidden">
-      <div className="border-b border-line px-5 py-4">
+      <div className="border-b border-line px-4 py-3">
         <h2 className="font-display text-lg">Trade Signals</h2>
         <p className="text-xs text-mute">
-          Ready tickets from the four desks. Place the Exness order yourself.
+          {subscribed ? "Ready tickets from the four desks. Place the Exness order yourself." : "Subscribe is off. New LiquidityPro signals are not saved."}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+      <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
         {TRADE_TABS.map((item) => (
           <button
             key={item.key}
@@ -1066,7 +1099,7 @@ function TradeSignalsPanel({
       {visible.length === 0 ? (
         <p className="px-5 py-8 text-sm text-mute">No {tab} trade signals.</p>
       ) : (
-        <div className="grid items-stretch gap-4 p-5">
+        <div className="grid items-stretch gap-3 p-3">
           {visible.map((item) => (
             <article key={item.id} className="flex h-full flex-col rounded-2xl border border-line bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1085,7 +1118,7 @@ function TradeSignalsPanel({
                   </span>
                 </div>
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
                 <TradeLevel label="Entry" value={item.entry} />
                 <TradeLevel label="SL" value={item.sl} />
                 <TradeLevel label="TP1" value={item.tp1} />
@@ -1205,13 +1238,14 @@ function DemoOutreachPanel({
       <div className="border-b border-line px-5 py-4">
         <h2 className="font-display text-2xl">Outreach</h2>
         <p className="text-sm text-mute">
-          Target 10 new people today. Partnership is the default: they keep a 30-40% margin on white-label work, or 15% for a referral. A demo is built only after you approve it. Mark Contact not found when there is no phone or email.
+          Target 10 new people today. Each white-label note has a subject, no link, and a 30-40% referral depending on the project type. Generic app types only. A demo is built only after you approve it.
         </p>
         <div className="mt-3 rounded-xl bg-paper px-3 py-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">Partnership message</p>
+          <p className="mt-2 text-sm font-medium">Subject: {partnershipSubject("Digital Glue")}</p>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{partnershipMessage("Digital Glue", "Birmingham")}</p>
           <div className="mt-2">
-            <CopyButton value={partnershipMessage("Digital Glue", "Birmingham")} label="Copy partnership message" />
+            <CopyButton value={partnershipCopy("Digital Glue", "Birmingham")} label="Copy subject and message" />
           </div>
         </div>
       </div>
@@ -1273,7 +1307,8 @@ function DemoOutreachPanel({
                 </div>
               ) : null}
             </dl>
-            <p className="mt-3 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 text-sm leading-6">
+            <p className="mt-3 text-sm font-medium">Subject: {item.outreachSubject || partnershipSubject(item.businessName)}</p>
+            <p className="mt-2 whitespace-pre-wrap rounded-xl bg-paper px-3 py-2 text-sm leading-6">
               {item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)}
             </p>
             {item.status === "DONE" && item.followUpMessage && !item.followUpClosed ? (
@@ -1286,7 +1321,7 @@ function DemoOutreachPanel({
             ) : null}
             {item.completedAt ? <p className="mt-2 text-xs text-mute">Reached {formatStamp(item.completedAt)}</p> : null}
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
-              <CopyButton value={item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)} label="Copy Message" />
+              <CopyButton value={`Subject: ${item.outreachSubject || partnershipSubject(item.businessName)}\n\n${item.outreachMessage || partnershipMessage(item.businessName, item.businessArea)}`} label="Copy subject and message" />
               {item.status === "DONE" && item.followUpMessage && !item.followUpClosed ? (
                 <CopyButton value={item.followUpMessage} label="Copy Follow-up" />
               ) : null}
@@ -1397,14 +1432,14 @@ function LinkedInHelper({
   onDone: (todo: FounderTodoJSON) => void;
   onPosted: () => Promise<void>;
 }) {
-  const todo = data.todos.find((item) => item.routineKey === "linkedin-post" && (item.dueDate === data.today || item.carriedOver) && item.status !== "DONE")
+  const todo = data.todos.find((item) => item.routineKey === "linkedin-post" && item.dueDate === data.today && item.status !== "DONE")
     ?? data.todos.find((item) => item.routineKey === "linkedin-post" && item.dueDate === data.today);
   const post = data.linkedin.post;
   return (
     <section className="card flex h-full flex-col p-5">
       <h2 className="font-display text-2xl">Daily LinkedIn Post</h2>
       <p className="mt-1 text-sm text-mute">
-        {post ? "Copy today's ready post. It uses generic app types, a developer problem, a fix, and a checklist people can save." : "Today's post is prepared with generic app types only. No client names."}
+        {post ? "Copy today's ready post. It is written as you, one developer sharing a problem, a fix, and a checklist. Generic app types only." : "Today's post is prepared in your own voice, with generic app types only."}
       </p>
       <a className="btn btn-ghost mt-3 px-3 py-1.5 text-xs" href={data.linkedin.profileUrl} target="_blank" rel="noreferrer">
         Open LinkedIn

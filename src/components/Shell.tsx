@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { api } from "@/lib/client-api";
 
 export type PublicUser = {
@@ -34,6 +34,17 @@ const links = [
 export function Shell({ user, children }: { user: PublicUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [navOpen, setNavOpen] = useState(true);
+  useEffect(() => {
+    const stored = window.localStorage.getItem("desk-nav-open");
+    if (stored === "0") setNavOpen(false);
+  }, []);
+  function toggleNav() {
+    setNavOpen((open) => {
+      window.localStorage.setItem("desk-nav-open", open ? "0" : "1");
+      return !open;
+    });
+  }
   const allowed = links.filter((link) => {
     if (link.admin && user.role !== "ADMIN") return false;
     if (user.role === "ADMIN") return true;
@@ -56,10 +67,13 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
   return (
     <UserContext.Provider value={user}>
       <div className="min-h-dvh">
-        <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] flex-col bg-sidebar text-[#e7e1d6] md:flex">
-          <div className="px-6 pb-2 pt-7">
-            <div className="font-display text-[1.65rem] leading-none tracking-tight text-[#f6f1e7]">Zephyr Solutions</div>
-            <p className="mt-2 text-xs leading-5 text-[#aeb8b2]">CRM · team and clients</p>
+        <aside className={`fixed inset-y-0 left-0 z-20 hidden flex-col bg-sidebar text-[#e7e1d6] md:flex ${navOpen ? "w-[248px]" : "w-[72px]"}`}>
+          <div className={`pb-2 pt-7 ${navOpen ? "px-6" : "px-3"}`}>
+            <div className="font-display text-[1.65rem] leading-none tracking-tight text-[#f6f1e7]">{navOpen ? "Zephyr Solutions" : "Z"}</div>
+            {navOpen ? <p className="mt-2 text-xs leading-5 text-[#aeb8b2]">CRM · team and clients</p> : null}
+            <button type="button" onClick={toggleNav} className="mt-3 text-xs font-medium text-[#d5e8df] hover:text-white">
+              {navOpen ? "Minimize menu" : "Menu"}
+            </button>
           </div>
           <nav className="mt-6 flex flex-1 flex-col gap-1 px-3">
             {items.map((link) => {
@@ -70,16 +84,20 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
                   href={link.href}
                   className={`rounded-xl px-3 py-2.5 text-sm font-medium ${active ? "bg-white/10 text-white" : "text-[#c9d2cd] hover:bg-white/5"}`}
                 >
-                  {link.label}
+                  {navOpen ? link.label : link.short}
                 </Link>
               );
             })}
           </nav>
           <div className="border-t border-white/10 px-4 py-4">
-            <p className="truncate text-sm font-medium text-white">{user.name}</p>
-            <p className="truncate text-xs text-[#aeb8b2]">{user.role === "ADMIN" ? "Admin" : "Member"} · {user.email}</p>
+            {navOpen ? (
+              <>
+                <p className="truncate text-sm font-medium text-white">{user.name}</p>
+                <p className="truncate text-xs text-[#aeb8b2]">{user.role === "ADMIN" ? "Admin" : "Member"} · {user.email}</p>
+              </>
+            ) : null}
             <button type="button" onClick={logout} className="mt-3 text-xs font-medium text-[#d5e8df] hover:text-white">
-              Sign out
+              {navOpen ? "Sign out" : "Out"}
             </button>
           </div>
         </aside>
@@ -94,7 +112,7 @@ export function Shell({ user, children }: { user: PublicUser; children: React.Re
           </button>
         </div>
 
-        <main className="min-w-0 px-4 pb-32 pt-5 md:pl-[272px] md:pr-8 md:pb-12 md:pt-8">{children}</main>
+        <main className={`min-w-0 px-4 pb-32 pt-5 md:pr-6 md:pb-12 md:pt-8 ${navOpen ? "md:pl-[272px]" : "md:pl-[96px]"}`}>{children}</main>
 
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur md:hidden">
           <div

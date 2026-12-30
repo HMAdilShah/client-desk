@@ -81,7 +81,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
   {
     key: "linkedin-post",
     title: "Daily LinkedIn Post",
-    detail: "Publish today's ready LinkedIn post. It uses generic app types only, with a problem, a fix, and a checklist people can save. Then mark this done.",
+    detail: "Publish today's ready LinkedIn post in your own voice, as one developer sharing a problem, a fix, and a checklist. Generic app types only. Then mark this done.",
     category: "AGENCY",
     priority: "HIGH",
     dueTime: "12:30",
@@ -89,7 +89,7 @@ export const DEFAULT_DAILY_TEMPLATES: {
   {
     key: "inbound-agency-partners",
     title: "Send today's ready agency messages",
-    detail: "Open Outreach. The partnership messages are already written for Digital Glue, Overtime AGC, Ayrahs, Bold Marketing, Oak Marketing, Alvand, Algo Agency, Karaz, Aura Group, and Digital Angle. Copy each one and send it yourself.",
+    detail: "Open Outreach. Each agency card has a subject and a white-label message with no link. Copy both and send them yourself.",
     category: "OUTREACH",
     priority: "HIGH",
     dueTime: "14:30",
@@ -142,6 +142,14 @@ export const DEFAULT_DAILY_TEMPLATES: {
     category: "AGENCY",
     priority: "HIGH",
     dueTime: "08:45",
+  },
+  {
+    key: "daily-own-product",
+    title: "Review today's own product idea",
+    detail: "Open today's product card on this dashboard. It is a generic app type that competitors often sell on a high subscription. Decide if we should publish a free or very small-fee version.",
+    category: "AGENCY",
+    priority: "MEDIUM",
+    dueTime: "17:30",
   },
   {
     key: "ai-use-tokens",
@@ -256,21 +264,7 @@ export async function ensureDailyTemplates(ownerId: string) {
   await syncManagedDailyTemplates(ownerId);
 }
 
-const MANAGED_DAILY_KEYS = [
-  "trading-morning",
-  "trading-ready",
-  "trading-trail",
-  "outreach-leads",
-  "outreach-followups",
-  "outreach-uae",
-  "inbound-agency-partners",
-  "inbound-app-teardown",
-  "inbound-short-reel",
-  "inbound-seo-calculator",
-  "inbound-flutter-oss",
-  "ai-signup-flow",
-  "ai-use-tokens",
-] as const
+const MANAGED_DAILY_KEYS = DEFAULT_DAILY_TEMPLATES.map((item) => item.key);
 
 async function syncManagedDailyTemplates(ownerId: string) {
   for (const key of MANAGED_DAILY_KEYS) {
@@ -341,6 +335,16 @@ export async function generateTodayRepeatingTasks(ownerId: string) {
       select: { id: true },
     });
     if (existing) {
+      await prisma.founderTodo.updateMany({
+        where: { ownerId, routineKey: item.key, routineDate: dueDate, status: { not: "DONE" } },
+        data: {
+          title: item.title,
+          detail: item.detail,
+          category: item.category,
+          priority: item.priority,
+          dueTime: item.dueTime || "",
+        },
+      });
       skipped += 1;
       continue;
     }

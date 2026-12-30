@@ -61,10 +61,14 @@ export function normalizeDemoUrl(input: string): string {
   }
 }
 
-export function mailLink(value: string): string | null {
+export function mailLink(value: string, subject = "", body = ""): string | null {
   const first = value.split(",")[0]?.trim() || "";
   if (!first.includes("@")) return null;
-  return `mailto:${first}`;
+  const params = new URLSearchParams();
+  if (subject.trim()) params.set("subject", subject.trim());
+  if (body.trim()) params.set("body", body.trim());
+  const query = params.toString();
+  return query ? `mailto:${first}?${query}` : `mailto:${first}`;
 }
 
 export function telLink(value: string): string | null {

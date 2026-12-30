@@ -1,5 +1,14 @@
 # Founder ingest commands
 
+## Easy steps
+
+1. Open the other AI platform: Codex, ChatGPT, Claude, Gemini, Groq, or OpenRouter.
+2. Copy the private `INGEST_TOKEN` from the Vercel project settings. Do not paste it into a public chat.
+3. Paste the prompt at the bottom of this file into that platform.
+4. Ask it to read today's dashboard, then do the missing outreach, LinkedIn, or approved package work.
+5. Open https://client-desk-ashen.vercel.app/founder and check Approvals first, then today's tasks, then Outreach.
+6. You send the messages yourself. You approve any demo or package yourself.
+
 Use these commands from Codex, ChatGPT, Claude, Gemini, Groq, OpenRouter, or any other platform that can run HTTP. They write the same founder dashboard at https://client-desk-ashen.vercel.app/founder.
 
 Keep `INGEST_TOKEN` private. Do not paste it into a public chat, a GitHub file, or a screenshot. Put it only in the platform you are using for this job.

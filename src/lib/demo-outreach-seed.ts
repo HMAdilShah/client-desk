@@ -151,6 +151,6 @@ export const READY_OUTREACH: DemoOutreachSeed[] = [
     contactPhone: "",
     contactEmail: "info@dailymealz.com",
     outreachMessage:
-      "Hello Dailymealz team, this is Adil from Zephyr Solutions. I looked at the Dailymealz listing on Google Play. It is at 2.6 stars. Public reviews mention trouble changing today's meal and the app feeling hard to use. I can send a short note of two fixes. I will not make a demo or video unless you want one. Would that be useful?",
+      "Hello, this is Adil from Zephyr Solutions. I looked at your public food-ordering app listing. Public reviews mention trouble changing today's meal and the app feeling hard to use. I can send a short note of two fixes. I will not make a demo or video unless you want one. Would that be useful?",
   },
 ];

@@ -14,7 +14,7 @@ A working clone may be at `/tmp/client-desk-work`. `/tmp` can disappear. Keep a 
 - Stats stay on top.
 - The right column shows trade signals only and scrolls on its own.
 - Other tasks stay on the left, grouped by category, each with a Pakistan time.
-- Outreach is partnership first: 30-40% margin for the agency, or 15% referral.
+- Outreach is a white-label B2B proposal: subject plus message, no link, generic app types, and a 30-40% referral depending on the project type.
 - Ask Adil before any demo. Wait for yes.
 - Messages are from Adil at Zephyr Solutions. Do not mention AI.
 - Daily target is 10 new outreach people. Follow-ups are extra.

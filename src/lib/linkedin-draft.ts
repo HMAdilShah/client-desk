@@ -361,7 +361,8 @@ export async function ensureTodayGenericLinkedInPost(dateKey = karachiDate()) {
     return;
   }
   const blob = `${current.topic}\n${current.content}\n${current.competitorAngle || ""}`;
-  if (current.status === "posted" || !containsClientName(blob)) return;
+  const teamVoice = /\bour team\b|\bour engineers\b|\bfor our team\b|\bwe already use\b|\bwhich our team built\b/i.test(blob);
+  if (current.status === "posted" || (!containsClientName(blob) && !teamVoice)) return;
   await prisma.dailyLinkedInPost.update({
     where: { dateKey },
     data: {

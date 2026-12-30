@@ -222,6 +222,15 @@ export async function ensureFounderSchema() {
       await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "bestTimeLabel" TEXT NOT NULL DEFAULT '';`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "bestTimeStart" TEXT NOT NULL DEFAULT '';`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "bestTimeEnd" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "DemoOutreach" ADD COLUMN IF NOT EXISTS "outreachSubject" TEXT NOT NULL DEFAULT '';`);
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "FounderPref" (
+          "ownerId" TEXT NOT NULL,
+          "tradeSignalsOn" BOOLEAN NOT NULL DEFAULT true,
+          "updatedAt" TIMESTAMP(3) NOT NULL,
+          CONSTRAINT "FounderPref_pkey" PRIMARY KEY ("ownerId")
+        );
+      `);
       await prisma.$executeRawUnsafe(`ALTER TABLE "FounderTodo" ADD COLUMN IF NOT EXISTS "dueTime" TEXT NOT NULL DEFAULT '';`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "DailyTaskTemplate" ADD COLUMN IF NOT EXISTS "dueTime" TEXT NOT NULL DEFAULT '';`);
       await prisma.$executeRawUnsafe(`

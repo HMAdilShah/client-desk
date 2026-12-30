@@ -6,7 +6,7 @@ import { READY_OUTREACH, TODAY_DEMO_OUTREACH, type DemoOutreachSeed } from "./de
 import { TODO_STATUS_LABEL } from "./founder-meta";
 import type { DemoOutreachJSON, TodoStatusKey } from "./types";
 import { outreachWindow } from "./outreach-time";
-import { partnershipMessage } from "./partnership-message";
+import { looksLikeOldPartnership, partnershipMessage, partnershipSubject } from "./partnership-message";
 import { isHttpUrl, mailLink, normalizeDemoUrl, telLink, whatsAppLink } from "./urls";
 
 export type DemoOutreachWrite = {
@@ -48,6 +48,7 @@ function toOutreachJSON(row: {
   demoUrl: string | null;
   contactPhone: string;
   contactEmail: string;
+  outreachSubject: string;
   outreachMessage: string;
   followUpMessage: string;
   followUpCount: number;
@@ -77,6 +78,7 @@ function toOutreachJSON(row: {
     demoUrl: row.demoUrl || "",
     contactPhone: row.contactPhone,
     contactEmail: row.contactEmail,
+    outreachSubject: row.outreachSubject || partnershipSubject(row.businessName),
     outreachMessage: row.outreachMessage,
     followUpMessage: row.followUpMessage,
     followUpCount: row.followUpCount,
@@ -92,8 +94,8 @@ function toOutreachJSON(row: {
     statusLabel: row.status === "DONE" ? "Reached" : TODO_STATUS_LABEL[row.status],
     completedAt: row.completedAt?.toISOString() ?? null,
     todoId: row.todoId,
-    whatsappHref: whatsAppLink(row.contactPhone, row.outreachMessage),
-    emailHref: mailLink(row.contactEmail),
+    whatsappHref: whatsAppLink(row.contactPhone, `Subject: ${row.outreachSubject || partnershipSubject(row.businessName)}\n\n${row.outreachMessage}`),
+    emailHref: mailLink(row.contactEmail, row.outreachSubject || partnershipSubject(row.businessName), row.outreachMessage),
     phoneHref: telLink(row.contactPhone),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -130,7 +132,7 @@ function fallbackOutreachMessage(row: { businessName: string; businessArea: stri
     return `Hello ${row.businessName} team, this is Adil from Zephyr Solutions. I made a starter page for ${row.businessName}${row.businessArea ? ` in ${row.businessArea}` : ""}:\n${row.demoUrl}\n\nI can customize it with your photos, services, and WhatsApp enquiries. Would you like me to adjust it?`;
   }
   if (/app|play store|rescue/i.test(row.category)) {
-    return `Hello ${row.businessName} team, this is Adil from Zephyr Solutions. I looked at your public app listing. I can send a short note of two fixes. I will not make a demo or video unless you want one. Would that be useful?`;
+    return `Hello ${row.businessName} team, this is Adil from Zephyr Solutions. I looked at your public listing for this food or booking app. I can send a short note of two fixes. I will not make a demo or video unless you want one. Would that be useful?`;
   }
   return partnershipMessage(row.businessName, row.businessArea);
 }
@@ -193,6 +195,7 @@ async function insertOutreach(ownerId: string, input: DemoOutreachSeed | ReturnT
       demoUrl,
       contactPhone: (input.contactPhone || "").trim(),
       contactEmail: (input.contactEmail || "").trim(),
+      outreachSubject: partnershipSubject(input.businessName.trim()),
       outreachMessage:
         (input.outreachMessage || "").trim() ||
         fallbackOutreachMessage({
@@ -222,6 +225,7 @@ export async function backfillDemoOutreach(ownerId: string) {
     const data: {
       contactPhone?: string;
       contactEmail?: string;
+      outreachSubject?: string;
       outreachMessage?: string;
       followUpMessage?: string;
       bestTimeLabel?: string;
@@ -231,7 +235,12 @@ export async function backfillDemoOutreach(ownerId: string) {
     } = {};
     if (!row.contactPhone.trim() && known?.contactPhone) data.contactPhone = known.contactPhone;
     if (!row.contactEmail.trim() && known?.contactEmail) data.contactEmail = known.contactEmail;
-    if (!row.outreachMessage.trim()) data.outreachMessage = known?.outreachMessage || fallbackOutreachMessage(row);
+    const partnershipRow = !row.demoUrl && !/app|play store|rescue|food app/i.test(`${row.category} ${row.businessName}`);
+    if (!row.outreachMessage.trim() || (partnershipRow && looksLikeOldPartnership(row.outreachMessage))) {
+      data.outreachMessage = partnershipRow ? partnershipMessage(row.businessName, row.businessArea) : known?.outreachMessage || fallbackOutreachMessage(row);
+    }
+    if (!row.outreachSubject.trim() || partnershipRow) data.outreachSubject = partnershipSubject(row.businessName);
+    if (/Dailymealz/i.test(row.outreachMessage) && known?.outreachMessage) data.outreachMessage = known.outreachMessage;
     if (!row.followUpMessage.trim()) data.followUpMessage = defaultFollowUpMessage(row.businessName);
     if (!row.bestTimeLabel || !row.bestTimeStart || !row.bestTimeEnd) {
       data.bestTimeLabel = window.label;

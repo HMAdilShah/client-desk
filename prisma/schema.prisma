@@ -322,6 +322,7 @@ model DemoOutreach {
   demoUrl         String?    @unique
   contactPhone    String     @default("")
   contactEmail    String     @default("")
+  outreachSubject String     @default("")
   outreachMessage String     @default("")
   followUpMessage String     @default("")
   followUpCount   Int        @default(0)
@@ -359,6 +360,12 @@ model DailyTaskTemplate {
 
   @@unique([ownerId, key])
   @@index([ownerId, active])
+}
+
+model FounderPref {
+  ownerId         String  @id
+  tradeSignalsOn  Boolean @default(true)
+  updatedAt       DateTime @updatedAt
 }
 
 model FounderWork {
